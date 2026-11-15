@@ -75,6 +75,7 @@ in {
       xeyes
       mesa-demos
       kdePackages.gwenview
+      naps2
 
       # --- Network & System Diagnostics ---
       ookla-speedtest
