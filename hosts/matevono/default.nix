@@ -4,7 +4,36 @@
   pkgs,
   pkgs-unstable,
   ...
-}: {
+}: let
+  # Root-owned immutable power-mode helper for ~/dotfiles/scripts/tlpmodes.sh.
+  # Replaces unsafe NOPASSWD sudo rules on user-writable scripts and wildcard `tee` paths.
+  hcsTlpMode = pkgs.writeShellScriptBin "hcs-tlp-mode" ''
+    set -euo pipefail
+    case "''${1:-}" in
+      low)
+        ${pkgs.tlp}/bin/tlp bat >/dev/null
+        printf 'low-power\n' > /sys/firmware/acpi/platform_profile
+        ;;
+      balanced)
+        ${pkgs.tlp}/bin/tlp bat >/dev/null
+        printf 'balanced\n' > /sys/firmware/acpi/platform_profile
+        for epp in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
+          [ -f "$epp" ] && printf 'balance_performance\n' > "$epp" || true
+        done
+        ;;
+      performance)
+        ${pkgs.tlp}/bin/tlp ac >/dev/null
+        printf 'performance\n' > /sys/firmware/acpi/platform_profile
+        ;;
+      auto)
+        ${pkgs.tlp}/bin/tlp start >/dev/null
+        ;;
+      *)
+        exit 2
+        ;;
+    esac
+  '';
+in {
   imports = [
     # Include the results of the hardware scan.
     ./hardware-configuration.nix
@@ -65,7 +94,6 @@
     substituters = [
       "https://cosmic.cachix.org/"
       "https://hyprland.cachix.org"
-      "https://winapps.cachix.org/"
     ];
     trusted-substituters = [
       "https://hyprland.cachix.org"
@@ -73,7 +101,6 @@
     trusted-public-keys = [
       "cosmic.cachix.org-1:Dya9IyXD4xdBehWjrkPv6rtxpmMdRel02smYzA85dPE="
       "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
-      "winapps.cachix.org-1:HI82jWrXZsQRar/PChgIx1unmuEsiQMQq+zt05CD36g="
     ];
     download-buffer-size = 1024288000;
   };
@@ -360,6 +387,8 @@
   '';
 
   # ---- Sudo & Security Wrappers ---------------------------------------------
+  environment.systemPackages = [hcsTlpMode];
+
   security = {
     rtkit.enable = true;
 
@@ -373,7 +402,7 @@
               options = ["NOPASSWD"];
             }
             {
-              command = "/run/current-system/sw/bin/tlp";
+              command = "${hcsTlpMode}/bin/hcs-tlp-mode";
               options = ["NOPASSWD"];
             }
             {
@@ -394,18 +423,6 @@
             }
             {
               command = "/run/current-system/sw/bin/tee /sys/firmware/acpi/platform_profile";
-              options = ["NOPASSWD"];
-            }
-            {
-              command = "/run/current-system/sw/bin/tee /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference";
-              options = ["NOPASSWD"];
-            }
-            {
-              command = "/home/mate/dotfiles/scripts/tlpmodes.sh";
-              options = ["NOPASSWD"];
-            }
-            {
-              command = "/home/mate/scripts/winapps/bin/winapps";
               options = ["NOPASSWD"];
             }
           ];

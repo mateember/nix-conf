@@ -29,7 +29,6 @@ Defined in `flake.nix` for `x86_64-linux`:
 | `nixpkgs` | `NixOS/nixpkgs/nixos-26.05` | Base package set for `homelab` |
 | `nixpkgs-unstable` | `NixOS/nixpkgs/nixos-unstable` | Base system for `matevono`, Home Manager, and `pkgs-unstable` overlays |
 | `home-manager` | `nix-community/home-manager` | User environment management for `mate` on `matevono` |
-| `winapps` | `winapps-org/winapps` | Windows app integration packages on `matevono` |
 | `vscode-server` | `nix-community/nixos-vscode-server` | Remote VS Code server support on `homelab` |
 
 ### `nixosConfigurations`

@@ -1,8 +1,4 @@
-{
-  pkgs,
-  winapps,
-  ...
-}: {
+{pkgs, ...}: {
   programs.virt-manager.enable = true;
 
   virtualisation = {
@@ -44,8 +40,6 @@
     spice-gtk
     spice-protocol
     win-spice
-    winapps.packages."${pkgs.stdenv.hostPlatform.system}".winapps
-    winapps.packages."${pkgs.stdenv.hostPlatform.system}".winapps-launcher
     podman-compose
     podman-tui
     dive

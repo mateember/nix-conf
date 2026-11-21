@@ -10,11 +10,6 @@
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
 
-    winapps = {
-      url = "github:winapps-org/winapps";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
-    };
-
     vscode-server.url = "github:nix-community/nixos-vscode-server";
     t3code = {
       url = "github:rodeyseijkens/t3code-nix";
@@ -27,7 +22,6 @@
     nixpkgs-unstable,
     home-manager,
     vscode-server,
-    winapps,
     t3code,
     ...
   }: let
@@ -54,14 +48,14 @@
               users.mate = import ./hosts/matevono/home.nix;
               extraSpecialArgs = {
                 inherit pkgs-unstable;
-									inherit t3code;
+                inherit t3code;
               };
             };
           }
         ];
 
         specialArgs = {
-          inherit pkgs-unstable winapps;
+          inherit pkgs-unstable;
         };
       };
 
