@@ -14,7 +14,7 @@
 
 ## Boot, Graphics & Hardware (`default.nix`)
 
-- **Kernel & GPU**: Uses `linuxPackages_latest` with `i915` in initrd (`i915.enable_psr=0`, `iommu.passthrough=1`) instead of `xe` (avoiding Meteor Lake TLB invalidation fence timeouts). Loads `customedid.bin` for `eDP-1` and uses `pkgs-unstable.mesa` (64-bit + 32-bit) with Intel Arc compute/media packages (`intel-compute-runtime`, `vpl-gpu-rt`, `intel-media-driver`, `intel-vaapi-driver`, `level-zero`, `openvino`).
+- **Kernel & GPU**: Uses `linuxPackages_latest` with `xe` in initrd (`i915.force_probe=!*`, `xe.force_probe=*`, `i915.enable_psr=0`, `xe.enable_psr=0`, `iommu.passthrough=1`). Loads `customedid.bin` for `eDP-1` and uses `pkgs-unstable.mesa` (64-bit + 32-bit) with Intel Arc compute/media packages (`intel-compute-runtime`, `vpl-gpu-rt`, `intel-media-driver`, `intel-vaapi-driver`, `level-zero`, `openvino`).
 - **Extra Kernel Modules & Peripherals**: `xone` and `xpadneo` for Xbox controllers (`xpad` blacklisted), `v4l2loopback`, `acpi_call`, `i2c-dev` (DDC/CI monitor brightness), `sof-firmware`, Bluetooth (with experimental features), and SANE (`sane-airscan`).
 - **Bootloader & Plymouth**: Limine with Secure Boot enabled, 15 max generations, Nord-themed `2880x1800` UI, a Windows EFI chainload entry, and `darth_vader` Plymouth boot splash.
 - **Substituters**: Adds Cachix caches for COSMIC and Hyprland.

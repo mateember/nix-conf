@@ -110,8 +110,7 @@ in {
     kernelPackages = pkgs.linuxPackages_latest;
     extraModulePackages = with config.boot.kernelPackages; [xone v4l2loopback xpadneo acpi_call];
     blacklistedKernelModules = ["xpad"];
-    initrd.kernelModules = ["i915"];
-    # initrd.kernelModules = ["xe"]; # xe: re-enable once stable on Meteor Lake (see kernelParams)
+    initrd.kernelModules = ["xe"];
     kernelParams = [
       "splash"
       "drm.edid_firmware=eDP-1:edid/customedid.bin"
@@ -119,14 +118,12 @@ in {
       "video=eDP-1:e"
 
       # 1. Switch from i915 to Xe
-      # Disabled: xe on Meteor Lake causes "TLB invalidation fence timeout"
-      # desktop freezes (0.5-1.5s). Re-enable (and initrd "xe") once xe is stable on MTL.
-      # "i915.force_probe=!*"
-      # "xe.force_probe=*"
+      "i915.force_probe=!*"
+      "xe.force_probe=*"
 
       # 2. Disable PSR for both (Safe to keep both for transitions)
       "i915.enable_psr=0"
-      # "xe.enable_psr=0"
+      "xe.enable_psr=0"
       "iommu.passthrough=1"
     ];
 
