@@ -305,6 +305,7 @@ in {
       grim
       slurp
       swappy
+			satty
       wf-recorder
       wl-screenrec
       # used by the shell

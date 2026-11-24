@@ -123,7 +123,7 @@ in {
 
       # 2. Disable PSR for both (Safe to keep both for transitions)
       "i915.enable_psr=0"
-      "xe.enable_psr=0"
+      # "xe.enable_psr=0"
       "iommu.passthrough=1"
     ];
 
