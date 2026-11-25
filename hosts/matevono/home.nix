@@ -113,7 +113,6 @@ in {
       celluloid
       kdePackages.kolourpaint
       yt-dlp
-      sunshine
       uxplay
       plantuml
 

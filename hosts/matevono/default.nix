@@ -40,6 +40,7 @@ in {
     ../../modules/common.nix
     ./desktop.nix
     ./packages.nix
+    ./sunshine.nix
     ./virtualisation.nix
   ];
 
@@ -191,16 +192,12 @@ in {
     firewall = {
       enable = true;
       allowedUDPPorts = [24642];
-      allowedTCPPorts = [47984 47989 47990 48010 3389];
+      allowedTCPPorts = [3389]; # Sunshine ports: services.sunshine.openFirewall (sunshine.nix)
 
       allowedUDPPortRanges = [
         {
           from = 1714;
           to = 1764;
-        }
-        {
-          from = 47998;
-          to = 48000;
         }
       ];
       allowedTCPPortRanges = [
@@ -432,12 +429,6 @@ in {
           systemd
         ]}:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin"
       '';
-    };
-    wrappers.sunshine = {
-      owner = "root";
-      group = "root";
-      capabilities = "cap_sys_admin+p";
-      source = "${pkgs.sunshine}/bin/sunshine";
     };
   };
 
