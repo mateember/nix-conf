@@ -15,16 +15,16 @@
 
 ## Boot, Graphics & Hardware (`default.nix`)
 
-- **Kernel & GPU**: Uses `linuxPackages_latest` with `xe` in initrd (`i915.force_probe=!*`, `xe.force_probe=*`, `i915.enable_psr=0`, `xe.enable_psr=0`, `iommu.passthrough=1`). Loads `customedid.bin` for `eDP-1` and uses `pkgs-unstable.mesa` (64-bit + 32-bit) with Intel Arc compute/media packages (`intel-compute-runtime`, `vpl-gpu-rt`, `intel-media-driver`, `intel-vaapi-driver`, `level-zero`, `openvino`).
-- **Extra Kernel Modules & Peripherals**: `xone` and `xpadneo` for Xbox controllers (`xpad` blacklisted), `v4l2loopback`, `acpi_call`, `i2c-dev` (DDC/CI monitor brightness), `sof-firmware`, Bluetooth (with experimental features), and SANE (`sane-airscan`).
+- **Kernel & GPU**: Uses `linuxPackages_latest` with `xe` in initrd (`i915.force_probe=!*`, `xe.force_probe=*`, `i915.enable_psr=0`, `iommu.passthrough=1`). Loads `customedid.bin` for `eDP-1` and uses `pkgs-unstable.mesa` (64-bit + 32-bit) with Intel Arc compute/media packages (`intel-compute-runtime`, `vpl-gpu-rt`, `intel-media-driver`, `intel-vaapi-driver`, `level-zero`, `openvino`).
+- **Extra Kernel Modules & Peripherals**: `xone` and `xpadneo` for Xbox controllers (`xpad` blacklisted), `v4l2loopback`, `acpi_call`, `i2c-dev` (DDC/CI monitor brightness), `sof-firmware`, Bluetooth (experimental features enabled, off on boot), and SANE (`sane-airscan`).
 - **Bootloader & Plymouth**: Limine with Secure Boot enabled, 15 max generations, Nord-themed `2880x1800` UI, a Windows EFI chainload entry, and `darth_vader` Plymouth boot splash.
 - **Substituters**: Adds Cachix caches for COSMIC and Hyprland.
 
 ## Networking, Power & Workarounds (`default.nix`)
 
-- **Networking**: NetworkManager (`wpa_supplicant`, `networkmanager-strongswan` with `/etc/strongswan.conf`) and `systemd-resolved` (DNSSEC `allow-downgrade`, fallback DNS `1.1.1.1`/`8.8.8.8`).
+- **Networking**: NetworkManager (`wpa_supplicant`, `networkmanager-strongswan` with `/etc/strongswan.conf`, ModemManager disabled) and `systemd-resolved` (DNSSEC `allow-downgrade`, fallback DNS `1.1.1.1`/`8.8.8.8`).
 - **Firewall (`nftables`)**: Opens ports for KDE Connect (`1714-1764` TCP/UDP), `24642` UDP, and `3389` TCP (Sunshine ports come from `sunshine.nix`); trusts `virbr0` and `vnet3`.
-- **Power Management**: TLP (AC `performance` / battery `powersave` and `low-power` platform profile, `s2idle`, USB autosuspend) and UPower (hibernates at 4% battery). Enables `fwupd`, Thunderbolt `bolt`, `thermald`, `usbmuxd`, `syncthing`, Tailscale exit/subnet routing (`both`), and CUPS (`epson-escpr`).
+- **Power Management**: TLP (Intel HWP `powersave` governor on AC/battery with `balance_performance`/`power` EPP, `balanced`/`low-power` platform profile, `default`/`powersupersave` PCIe ASPM, `auto` runtime PM, `s2idle`, USB autosuspend) and UPower (hibernates at 4% battery). Disables COSMIC's `system76-power` and `system76-scheduler` daemons so they do not conflict with TLP. Enables `fwupd`, Thunderbolt `bolt`, `thermald`, `usbmuxd`, `syncthing`, Tailscale exit/subnet routing (`both`), and CUPS (`epson-escpr`).
 - **Sleep/Resume Workarounds**:
   - Sets `HibernateMode = "shutdown"` to prevent ACPI reboot-on-hibernate bugs.
   - `workaround-reset-xhci-driver-after-resume-if-needed` checks `lsusb` for the integrated `Luxvisions` camera after resume and reloads `xhci_pci`/`xhci_hcd` if missing.
@@ -40,7 +40,7 @@
 ## Desktop & Authentication (`desktop.nix`)
 
 - **Sessions**: Enables Hyprland (`withUWSM = true`, `xwayland.enable = true`) and COSMIC desktop with `cosmic-greeter`. External dotfiles in `~/dotfiles` supply the Hyprland and Quickshell configs.
-- **Audio & Portals**: PipeWire (ALSA 32-bit, PulseAudio compat, 32-sample quantum) and `xdg-desktop-portal` configured for Hyprland screen sharing, COSMIC file chooser, and KWallet secret storage.
+- **Audio & Portals**: PipeWire (ALSA 32-bit, PulseAudio compat, default dynamic quantum) and `xdg-desktop-portal` configured for Hyprland screen sharing, COSMIC file chooser, and KWallet secret storage.
 - **Howdy & KWallet PAM**:
   - `linux-enable-ir-emitter` (`video2`) + `howdy` using the IR camera by-path device (`dark_threshold = 75`, `timeout = 3`).
   - Global Howdy PAM is disabled so login via `cosmic-greeter`/`greetd` still uses a password and unlocks KWallet (`pam_kwallet_init` runs via the `hyprland-kwallet-unlock` user service in Hyprland).
@@ -53,5 +53,5 @@
 ## Packages, Virtualisation & Home Manager
 
 - **`packages.nix`**: Installs `fish` (`pkgs-unstable`), `zsh`, Steam (with Remote Play firewall), `programs.appimage` (`binfmt = true`, `appimage-run` extended with WebKitGTK 4.1, GTK3, libsoup 3, libayatana-appindicator, glib-networking, gsettings-desktop-schemas, and PulseAudio), `nautilus` with `nautilus-open-any-terminal` (`kitty`), hardware/networking diagnostics, C/C++/Python/`octaveFull`/`texliveFull` toolchains, `rtl-sdr`, browsers (`firefox`, `brave-origin`), terminals (`kitty`, `ghostty`, `konsole`), and Android/iOS tools. Allows insecure `ventoy`.
-- **`virtualisation.nix`**: Enables `libvirtd` (QEMU/KVM, `virtiofsd`, `swtpm`), `virt-manager`, SPICE USB redirection, and `docker` (with `btrfs` storage driver).
+- **`virtualisation.nix`**: Enables `libvirtd` (QEMU/KVM, `virtiofsd`, `swtpm`), `virt-manager`, SPICE USB redirection, and socket-activated `docker` (`enableOnBoot = false`, `btrfs` storage driver).
 - **`home.nix` (`stateVersion = "25.11"`)**: Configures `git` (with `gh` credential helper), `gh`, `java`, `nix-index`, `direnv`/`nix-direnv`, IDEs/editors (`neovim`, `vscode-fhs`, `zed-editor-fhs`, `arduino-ide`, `lmstudio`, `antigravity-cli`, `antigravity-hub`, `kiro-fhs`, `opencode-desktop`), `naps2` (document scanning via SANE/`sane-airscan`), `quickshell` + lock/idle tools (`hyprlock`, `swayidle`, `swaylock-effects`, `sunsetr`), `kdeconnect`, and a daily `bing-wallpaper` user timer calling `~/.scripts/bingpaper.sh`.

@@ -24,6 +24,7 @@
 
     docker = {
       enable = true;
+      enableOnBoot = false;
       storageDriver = "btrfs";
       daemon.settings = {
         #ipv6 = true;

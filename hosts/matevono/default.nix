@@ -24,6 +24,9 @@
       performance)
         ${pkgs.tlp}/bin/tlp ac >/dev/null
         printf 'performance\n' > /sys/firmware/acpi/platform_profile
+        for epp in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
+          [ -f "$epp" ] && printf 'performance\n' > "$epp" || true
+        done
         ;;
       auto)
         ${pkgs.tlp}/bin/tlp start >/dev/null
@@ -47,8 +50,9 @@ in {
   # ---- Hardware & Lenovo Yoga 14IMH9 Quirks ---------------------------------
   hardware = {
     bluetooth.enable = true; # enables support for Bluetooth
-    bluetooth.powerOnBoot = true;
+    bluetooth.powerOnBoot = false;
     bluetooth.settings.General.Experimental = true;
+    system76.power-daemon.enable = lib.mkForce false;
 
     sane = {
       enable = true;
@@ -181,6 +185,7 @@ in {
   networking = {
     useDHCP = false;
     hostName = "matevono";
+    modemmanager.enable = lib.mkForce false;
     networkmanager = {
       enable = true;
       wifi.backend = "wpa_supplicant";
@@ -306,26 +311,27 @@ in {
   services = {
     pulseaudio.enable = false;
     power-profiles-daemon.enable = false;
+    system76-scheduler.enable = lib.mkForce false;
     tlp = {
       enable = true;
       settings = {
-        CPU_SCALING_GOVERNOR_ON_AC = "performance";
+        CPU_SCALING_GOVERNOR_ON_AC = "powersave";
         CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
 
         CPU_ENERGY_PERF_POLICY_ON_BAT = "power";
-        CPU_ENERGY_PERF_POLICY_ON_AC = "performance";
-        PLATFORM_PROFILE_ON_AC = "performance";
+        CPU_ENERGY_PERF_POLICY_ON_AC = "balance_performance";
+        PLATFORM_PROFILE_ON_AC = "balanced";
         PLATFORM_PROFILE_ON_BAT = "low-power";
         MEM_SLEEP_ON_AC = "s2idle";
         MEM_SLEEP_ON_BAT = "s2idle";
-        PCIE_ASPM_ON_AC = "performance";
-        PCIE_ASPM_ON_BAT = "powersave";
+        PCIE_ASPM_ON_AC = "default";
+        PCIE_ASPM_ON_BAT = "powersupersave";
         SOUND_POWER_SAVE_ON_AC = "0";
         SOUND_POWER_SAVE_ON_BAT = "1";
         SOUND_POWER_SAVE_CONTROLLER = "Y";
         CPU_MIN_PERF_ON_BAT = 0;
         CPU_MAX_PERF_ON_BAT = 100;
-        # Optional: force energy-saving bias for both core types
+        RUNTIME_PM_ON_AC = "auto";
         RUNTIME_PM_ON_BAT = "auto";
         USB_AUTOSUSPEND = 1;
       };
