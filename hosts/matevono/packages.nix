@@ -14,6 +14,23 @@
     zsh.enable = true;
     fuse.userAllowOther = true;
 
+    appimage = {
+      enable = true;
+      binfmt = true;
+      package = pkgs.appimage-run.override {
+        extraPkgs = p:
+          with p; [
+            webkitgtk_4_1
+            gtk3
+            libsoup_3
+            libayatana-appindicator
+            glib-networking
+            gsettings-desktop-schemas
+            pulseaudio
+          ];
+      };
+    };
+
     steam = {
       enable = true;
       remotePlay.openFirewall = true;
@@ -113,7 +130,6 @@
       sshfs-fuse
       icu
       taler-sync
-      appimage-run
 
       # --- Development Tools, Compilers & Libraries ---
       nix-prefetch-git
