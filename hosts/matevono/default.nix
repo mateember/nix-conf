@@ -192,7 +192,7 @@ in {
     firewall = {
       enable = true;
       allowedUDPPorts = [24642];
-      allowedTCPPorts = [3389]; # Sunshine ports: services.sunshine.openFirewall (sunshine.nix)
+      allowedTCPPorts = [3389]; # Sunshine ports: sunshine.nix
 
       allowedUDPPortRanges = [
         {
