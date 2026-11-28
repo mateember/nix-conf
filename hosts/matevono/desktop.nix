@@ -8,7 +8,6 @@
 {
   lib,
   pkgs,
-  pkgs-unstable,
   ...
 }: let
   # Calendar events for the shell's calendar popup (Quickshell, config/quickshell/modules/Clock.qml).
@@ -38,12 +37,12 @@ in {
       enable = true;
       withUWSM = true;
       xwayland.enable = true;
-      package = pkgs-unstable.hyprland;
-      portalPackage = pkgs-unstable.xdg-desktop-portal-hyprland;
+      package = pkgs.hyprland;
+      portalPackage = pkgs.xdg-desktop-portal-hyprland;
     };
 
     niri = {
-      package = pkgs-unstable.niri;
+      package = pkgs.niri;
       enable = false;
       useNautilus = true;
     };
@@ -70,7 +69,7 @@ in {
       pulse.enable = true;
     };
 
-    xserver.enable = true;
+    xserver.enable = false;
     desktopManager.plasma6.enable = false;
     desktopManager.gnome.enable = false;
     desktopManager.cosmic.enable = true;
@@ -91,13 +90,13 @@ in {
   # ---- Howdy Facial Authentication & IR Emitter -----------------------------
   services.linux-enable-ir-emitter = {
     enable = true;
-    package = pkgs-unstable.linux-enable-ir-emitter;
+    package = pkgs.linux-enable-ir-emitter;
     device = "video2";
   };
 
   services.howdy = {
     enable = true;
-    package = pkgs-unstable.howdy;
+    package = pkgs.howdy;
     control = "sufficient";
     settings = {
       core = {
@@ -249,7 +248,7 @@ in {
     variables = {
       QT_QPA_PLATFORMTHEME = lib.mkForce "qt6ct";
       EDITOR = "nvim";
-      INTEL_DEBUG = "no32";
+      LIBVA_DRIVER_NAME = "iHD";
     };
     gnome.excludePackages = with pkgs; [
       gnome-tour
@@ -289,7 +288,7 @@ in {
   # Idle daemon as a systemd user service (started by graphical-session.target via UWSM).
   services.hypridle.enable = true;
 
-  # quickshell itself is in home.nix (pkgs-unstable).
+  # quickshell itself is in home.nix.
   environment.systemPackages =
     [hcs-calendar-events]
     ++ (with pkgs; [

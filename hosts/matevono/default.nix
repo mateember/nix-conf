@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  pkgs-unstable,
   ...
 }: let
   # Root-owned immutable power-mode helper for ~/dotfiles/scripts/tlpmodes.sh.
@@ -78,8 +77,8 @@ in {
 
     graphics = {
       enable = true;
-      package = pkgs-unstable.mesa;
-      package32 = pkgs-unstable.pkgsi686Linux.mesa;
+      package = pkgs.mesa;
+      package32 = pkgs.pkgsi686Linux.mesa;
 
       enable32Bit = true;
       extraPackages = with pkgs; [
@@ -87,7 +86,6 @@ in {
         libvdpau-va-gl
         vpl-gpu-rt
         intel-media-driver
-        intel-vaapi-driver
         level-zero # Low-overhead hardware API
         openvino
       ];
@@ -133,6 +131,13 @@ in {
     ];
 
     kernelModules = ["i2c-dev"];
+
+    kernel.sysctl = {
+      "vm.page-cluster" = 0;
+      "vm.swappiness" = 100;
+      "vm.dirty_background_bytes" = 67108864; # 64 MiB
+      "vm.dirty_bytes" = 268435456; # 256 MiB
+    };
 
     plymouth = {
       enable = true;
@@ -218,6 +223,7 @@ in {
   # ---- Systemd & Sleep Workarounds ------------------------------------------
   systemd = {
     services = {
+      NetworkManager-wait-online.enable = false;
       upower.serviceConfig = {
         ProtectSystem = lib.mkForce "no";
         PrivateTmp = lib.mkForce false;

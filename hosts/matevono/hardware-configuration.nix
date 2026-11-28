@@ -20,18 +20,18 @@
   fileSystems."/" = {
     device = "/dev/disk/by-uuid/487332e4-403c-4418-9717-3fe5a0eea16f";
     fsType = "btrfs";
-    options = ["subvol=nixroot"];
+    options = ["subvol=nixroot" "compress=zstd:1" "noatime"];
   };
 
   fileSystems."/home" = {
     device = "/dev/disk/by-uuid/487332e4-403c-4418-9717-3fe5a0eea16f";
     fsType = "btrfs";
-    options = ["subvol=home"];
+    options = ["subvol=home" "compress=zstd:1" "noatime"];
   };
   fileSystems."/home/mate/Games" = {
     device = "/dev/disk/by-uuid/487332e4-403c-4418-9717-3fe5a0eea16f";
     fsType = "btrfs";
-    options = ["subvol=Games" "x-gvfs-trash" "user" "exec" "defaults"];
+    options = ["subvol=Games" "compress=zstd:1" "noatime" "x-gvfs-trash" "user" "exec" "defaults"];
   };
 
   fileSystems."/boot" = {

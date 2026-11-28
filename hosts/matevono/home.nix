@@ -2,21 +2,20 @@
   config,
   lib,
   pkgs,
-  pkgs-unstable,
   t3code,
   ...
 }: let
   # Wrap pre-built quickshell with qtmultimedia (native video/APNG wallpapers)
   # and qtimageformats (animated WebP decoding) without recompiling Quickshell.
-  quickshellWithMedia = pkgs-unstable.symlinkJoin {
+  quickshellWithMedia = pkgs.symlinkJoin {
     name = "quickshell-with-media";
-    paths = [pkgs-unstable.quickshell];
-    nativeBuildInputs = [pkgs-unstable.makeWrapper];
+    paths = [pkgs.quickshell];
+    nativeBuildInputs = [pkgs.makeWrapper];
     postBuild = ''
       for bin in $out/bin/qs $out/bin/quickshell; do
         [ -e "$bin" ] && wrapProgram "$bin" \
-          --prefix QT_PLUGIN_PATH : "${pkgs-unstable.qt6.qtmultimedia}/lib/qt-6/plugins:${pkgs-unstable.qt6.qtimageformats}/lib/qt-6/plugins" \
-          --prefix NIXPKGS_QT6_QML_IMPORT_PATH : "${pkgs-unstable.qt6.qtmultimedia}/lib/qt-6/qml"
+          --prefix QT_PLUGIN_PATH : "${pkgs.qt6.qtmultimedia}/lib/qt-6/plugins:${pkgs.qt6.qtimageformats}/lib/qt-6/plugins" \
+          --prefix NIXPKGS_QT6_QML_IMPORT_PATH : "${pkgs.qt6.qtmultimedia}/lib/qt-6/qml"
       done
     '';
   };
@@ -43,7 +42,7 @@ in {
 
     java = {
       enable = true;
-      package = pkgs-unstable.jdk;
+      package = pkgs.jdk;
     };
 
     nix-index = {
@@ -62,84 +61,82 @@ in {
     };
   };
 
-  home.packages =
-    (with pkgs; [
-      # --- Desktop Utilities, Theming & GUI ---
-      ranger
-      trash-cli
-      pwvucontrol
-      zenity
-      nwg-look
-      wtype
-      xkill
-      xeyes
-      mesa-demos
-      kdePackages.gwenview
-      naps2
+  home.packages = with pkgs; [
+    # --- Desktop Utilities, Theming & GUI ---
+    ranger
+    trash-cli
+    pwvucontrol
+    zenity
+    nwg-look
+    wtype
+    xkill
+    xeyes
+    mesa-demos
+    kdePackages.gwenview
+    naps2
 
-      # --- Network & System Diagnostics ---
-      ookla-speedtest
-      arp-scan
-      nitch
-      jq
+    # --- Network & System Diagnostics ---
+    ookla-speedtest
+    arp-scan
+    nitch
+    jq
 
-      # --- Development & Authentication ---
-      git-credential-oauth
-      pyenv
-    ])
-    ++ (with pkgs-unstable; [
-      # --- Editors, IDEs & AI ---
-      neovim
-      vscode-fhs
-      zed-editor-fhs
-      arduino-ide
-      lmstudio
-      antigravity-cli
-      antigravity-hub
-      opencode
-      t3code.packages.x86_64-linux.t3code-nightly
+    # --- Development & Authentication ---
+    git-credential-oauth
+    pyenv
 
-      # --- Terminal, Multiplexer & Shell Tools ---
-      zellij
-      fastfetch
-      just
+    # --- Editors, IDEs & AI ---
+    neovim
+    vscode-fhs
+    zed-editor-fhs
+    arduino-ide
+    lmstudio
+    antigravity-cli
+    antigravity-hub
+    opencode
+    t3code.packages.x86_64-linux.t3code-nightly
 
-      # --- Web Browsers ---
-      # google-chrome
-      # brave-origin
+    # --- Terminal, Multiplexer & Shell Tools ---
+    zellij
+    fastfetch
+    just
 
-      # --- Media, Graphics & Streaming ---
-      celluloid
-      kdePackages.kolourpaint
-      yt-dlp
-      uxplay
-      plantuml
+    # --- Web Browsers ---
+    # google-chrome
+    # brave-origin
 
-      # --- Desktop UI, Shell & Window Management (Quickshell / Wayland) ---
-      quickshellWithMedia
-      qt6.qtdeclarative
-      wl-clipboard
-      brightnessctl
-      cliphist
-      distrobox
-      python3
+    # --- Media, Graphics & Streaming ---
+    celluloid
+    kdePackages.kolourpaint
+    yt-dlp
+    uxplay
+    plantuml
 
-      # --- Screen Lock & Idle Management ---
-      hyprlock
-      swayidle
-      swaylock-effects
-      sunsetr
+    # --- Desktop UI, Shell & Window Management (Quickshell / Wayland) ---
+    quickshellWithMedia
+    qt6.qtdeclarative
+    wl-clipboard
+    brightnessctl
+    cliphist
+    distrobox
+    python3
 
-      # --- GNOME Extensions ---
-      # gnomeExtensions.ddterm
-      # gnomeExtensions.gsconnect
-      # gnomeExtensions.desktop-icons-ng-ding
+    # --- Screen Lock & Idle Management ---
+    hyprlock
+    swayidle
+    swaylock-effects
+    sunsetr
 
-      # --- Web & Language Development Tooling ---
-      nodejs
-      yarn
-      tree-sitter
-    ]);
+    # --- GNOME Extensions ---
+    # gnomeExtensions.ddterm
+    # gnomeExtensions.gsconnect
+    # gnomeExtensions.desktop-icons-ng-ding
+
+    # --- Web & Language Development Tooling ---
+    nodejs
+    yarn
+    tree-sitter
+  ];
 
   services.kdeconnect.enable = true;
   services.blueman-applet.enable = false;

@@ -28,11 +28,6 @@
     system = "x86_64-linux";
     lib = nixpkgs.lib;
     lib-unstable = nixpkgs-unstable.lib;
-
-    pkgs-unstable = import nixpkgs-unstable {
-      config.allowUnfree = true;
-      localSystem = {inherit system;};
-    };
   in {
     nixosConfigurations = {
       matevono = lib-unstable.nixosSystem {
@@ -47,16 +42,11 @@
               backupFileExtension = "nixbk";
               users.mate = import ./hosts/matevono/home.nix;
               extraSpecialArgs = {
-                inherit pkgs-unstable;
                 inherit t3code;
               };
             };
           }
         ];
-
-        specialArgs = {
-          inherit pkgs-unstable;
-        };
       };
 
       homelab = lib.nixosSystem {
@@ -65,10 +55,6 @@
           vscode-server.nixosModules.default
           ./hosts/homelab
         ];
-
-        specialArgs = {
-          inherit pkgs-unstable;
-        };
       };
     };
   };

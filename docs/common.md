@@ -5,15 +5,14 @@
 ## Nix & Store Management
 
 - Enables `nix-command` and `flakes` experimental features.
-- Enables `auto-optimise-store`, `keep-outputs`, `keep-derivations`, `cores = 0`, and `max-jobs = "auto"`.
-- Grants `mate` `allowed-users` access.
-- Enables weekly garbage collection (`--delete-older-than 7d` by default; `homelab` overrides this to `14d`).
+- Configures `cores = 0`, `max-jobs = "auto"`, and grants `mate` `allowed-users` access.
+- Runs weekly store deduplication (`nix.optimise.automatic = true`) and weekly garbage collection (`--delete-older-than 7d` by default; `homelab` overrides this to `14d`).
 - Allows unfree packages (`nixpkgs.config.allowUnfree = true`).
 
 ## Kernel & Network Tuning
 
 - Sets `boot.consoleLogLevel = 3` and `boot.loader.efi.canTouchEfiVariables = true`.
-- Loads `tcp_bbr` and configures TCP BBR congestion control (`bbr`), `fq` qdisc, and 1 GiB max socket buffers (`rmem_max`/`wmem_max`).
+- Loads `tcp_bbr` and configures TCP BBR congestion control (`bbr`), `fq` qdisc, and 32 MiB max socket buffers (`rmem_max`/`wmem_max`/`tcp_rmem`/`tcp_wmem`).
 
 ## Locale, User & VPN
 
@@ -25,6 +24,6 @@
 
 ## `nix-ld` & Shared CLI Packages
 
-- Enables `programs.nix-ld` populated with common graphics, Wayland/X11, audio, compression, and C/C++ runtime libraries from `pkgs-unstable`.
+- Enables `programs.nix-ld` with core CLI/system runtime libraries from each host's `pkgs` (desktop/GUI/3D/audio libraries are added separately on `matevono`).
 - Provides a `python` wrapper script in `environment.systemPackages` that exports `LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH` before invoking `python3`.
 - Installs shared CLI utilities on all hosts: `alejandra`, `vim`, `wget`, `git`, `lazygit`, `starship`, `zoxide`, `btop`, `killall`, `rclone`, `unzip`, `lshw`, `dmidecode`, and `gcc`.
