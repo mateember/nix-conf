@@ -13,12 +13,16 @@
   boot = {
     initrd.systemd.tpm2.enable = false;
     kernelModules = ["v4l2loopback"];
-    kernelParams = [];
+    kernelParams = ["amd_pstate=active"];
+    kernel.sysctl = {
+      "vm.page-cluster" = 0;
+      "vm.swappiness" = 100;
+    };
     loader = {
       efi.efiSysMountPoint = "/boot";
       grub = {
         efiSupport = true;
-        useOSProber = true;
+        useOSProber = false;
         device = "nodev";
       };
     };
@@ -97,9 +101,6 @@
     iw
     steamcmd
     distrobox
-    jellyfin
-    jellyfin-web
-    jellyfin-ffmpeg
   ];
 
   # ---- Systemd Units, Services & Timers -------------------------------------
@@ -148,7 +149,7 @@
           after = ["multi-user.target" "network.target"];
           serviceConfig = {
             Type = "simple";
-            ExecStart = ''/run/current-system/sw/bin/glances --port 61208 --webserver --disable-plugin gpu'';
+            ExecStart = ''/run/current-system/sw/bin/glances --port 61208 --webserver --time 5 --disable-plugin gpu'';
           };
           wantedBy = ["default.target"];
         };

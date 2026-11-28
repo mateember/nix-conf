@@ -20,6 +20,7 @@
   fileSystems."/" = {
     device = "/dev/disk/by-uuid/daf72797-bccc-4b0f-8724-5d995e9c986b";
     fsType = "ext4";
+    options = ["noatime"];
   };
 
   fileSystems."/boot" = {
@@ -31,7 +32,7 @@
   fileSystems."/mnt/khdd" = {
     device = "/dev/disk/by-uuid/a9fc4cd0-2445-4cef-8c21-df72b1c1351b";
     fsType = "ext4";
-    options = ["nofail" "defaults"];
+    options = ["nofail" "defaults" "noatime"];
   };
 
   swapDevices = [
@@ -40,6 +41,7 @@
       size = 8 * 1024;
     }
   ];
+  zramSwap.enable = true;
 
   # Enables DHCP on each ethernet and wireless interface. In case of scripted networking
   # (the default) this is the recommended approach. When using systemd-networkd it's

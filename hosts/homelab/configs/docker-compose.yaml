@@ -172,7 +172,7 @@ services:
     container_name: seerr
     init: true
     environment:
-      - LOG_LEVEL=debug
+      - LOG_LEVEL=info
       - TZ=Europe/Budapest
     volumes:
       - /home/mate/randomfiles/jellyseerr:/app/config

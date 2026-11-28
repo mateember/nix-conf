@@ -122,6 +122,8 @@
       remotePlay.openFirewall = true;
     };
 
+    gamemode.enable = true;
+
     nm-applet.enable = false;
     xfconf.enable = true;
     dconf.enable = true;

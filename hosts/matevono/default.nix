@@ -308,6 +308,7 @@ in {
         "podman"
         "plugdev"
         "adbusers"
+        "gamemode"
       ];
       shell = pkgs.bash;
     };
@@ -318,6 +319,14 @@ in {
     pulseaudio.enable = false;
     power-profiles-daemon.enable = false;
     system76-scheduler.enable = lib.mkForce false;
+    scx-loader = {
+      enable = true;
+      config = {
+        default_sched = "scx_lavd";
+        default_mode = "Auto";
+        scheds.scx_lavd.auto_mode = ["--autopower"];
+      };
+    };
     tlp = {
       enable = true;
       settings = {
