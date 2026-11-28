@@ -15,7 +15,7 @@
 
 ## Boot, Graphics & Hardware (`default.nix`)
 
-- **Kernel & GPU**: Uses `linuxPackages_latest` with `xe` in initrd (`i915.force_probe=!*`, `xe.force_probe=*`, `i915.enable_psr=0`, `iommu.passthrough=1`). Loads `customedid.bin` for `eDP-1` and uses `pkgs.mesa` (64-bit + 32-bit) with Intel Arc compute/media packages (`intel-compute-runtime`, `vpl-gpu-rt`, `intel-media-driver`, `level-zero`, `openvino`, `LIBVA_DRIVER_NAME=iHD`).
+- **Kernel & GPU**: Uses `linuxPackages_latest` and experimentally switches the Meteor Lake iGPU from `i915` to `xe` in initrd (`i915.force_probe=!*`, `xe.force_probe=*`, PSR left at default). Sets `iommu.passthrough=1` and `intel_iommu=igfx_off` (disables Meteor Lake's dedicated graphics DMAR `dmar0` to avoid GuC TLB issues while `dmar1` stays active in passthrough mode). Loads `customedid.bin` for `eDP-1` and uses `pkgs.mesa` (64-bit + 32-bit) with Intel Arc compute/media packages (`intel-compute-runtime`, `vpl-gpu-rt`, `intel-media-driver`, `level-zero`, `openvino`, `LIBVA_DRIVER_NAME=iHD`).
 - **VM & ZRAM Tuning**: Sets `vm.page-cluster = 0`, `vm.swappiness = 100`, `vm.dirty_background_bytes = 64 MiB`, and `vm.dirty_bytes = 256 MiB`. Disables `NetworkManager-wait-online.service` to speed up boot.
 - **Extra Kernel Modules & Peripherals**: `xone` and `xpadneo` for Xbox controllers (`xpad` blacklisted), `v4l2loopback`, `acpi_call`, `i2c-dev` (DDC/CI monitor brightness), `sof-firmware`, Bluetooth (experimental features enabled, off on boot), and SANE (`sane-airscan`).
 - **Bootloader & Plymouth**: Limine with Secure Boot enabled, 15 max generations, Nord-themed `2880x1800` UI, a Windows EFI chainload entry, and `darth_vader` Plymouth boot splash.
