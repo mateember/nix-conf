@@ -36,10 +36,10 @@
       enable = true;
       nssmdns4 = true;
       openFirewall = true; # Automatically opens UDP port 5353
-      publish = {
-        enable = true;
-        userServices = true; # CUPS registers the IPP/AirPrint services here
-        addresses = true;
+      settings.publish = {
+        disable-publishing = false;
+        disable-user-service-publishing = false; # CUPS registers the IPP/AirPrint services here
+        publish-addresses = true;
       };
     };
 
