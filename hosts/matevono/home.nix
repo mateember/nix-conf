@@ -96,7 +96,6 @@ in {
       lmstudio
       antigravity-cli
       antigravity-hub
-      kiro-fhs
       opencode
       t3code.packages.x86_64-linux.t3code-nightly
 
