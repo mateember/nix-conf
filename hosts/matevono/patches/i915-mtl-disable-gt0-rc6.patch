@@ -1,0 +1,47 @@
+From: mate <mate@matevono>
+Subject: [PATCH] drm/i915/mtl: disable GT0 RC6 and render power gating to avoid GuC lockup
+
+On Meteor Lake (IP 12.70-12.74) GT0, GuC (mtl_guc_70.bin 70.53.0 and 70.83.0)
+silently locks up at PC 0x0000a511 (0xC0B8=0x80202100, 0xC028=0x2,
+0xC568=0x00400002, 0xC590=0x1) leaving H2G CTB unread until TLB invalidation
+timeouts and rcs0 heartbeat reset.
+
+Clearing only GEN9_RENDER_PG_ENABLE eliminated the frequent 0x8104 trigger
+but still locked up at 0x8101 under both GuC-managed RC6 (GuCRC) and
+hardware-managed RC6 (with GuCRC disabled).
+
+Follow the existing Meteor Lake stepping precedent in rc6_supported() and
+disable RC6 + Render PG on Meteor Lake GT0 (sanitizing GEN9_PG_ENABLE and
+GEN6_RC_CONTROL on both boot and s2idle resume) while leaving standalone
+media GT1 RC6, GuCRC, and Media PG untouched.
+
+Refs:
+  https://gitlab.freedesktop.org/drm/xe/kernel/-/work_items/7953
+  https://gitlab.freedesktop.org/drm/i915/kernel/-/work_items/14469
+---
+--- a/drivers/gpu/drm/i915/gt/intel_rc6.c
++++ b/drivers/gpu/drm/i915/gt/intel_rc6.c
+@@ -518,6 +518,12 @@
+ 		return false;
+ 	}
+ 
++	if (IS_GFX_GT_IP_RANGE(gt, IP_VER(12, 70), IP_VER(12, 74))) {
++		drm_notice(&i915->drm,
++			   "MTL GT0 RC6 and render PG disabled (drm/i915#14469)\n");
++		return false;
++	}
++
+ 	if (IS_MEDIA_GT_IP_STEP(gt, IP_VER(13, 0), STEP_A0, STEP_B0)) {
+ 		drm_notice(&i915->drm,
+ 			   "Media RC6 disabled on A step\n");
+@@ -629,7 +635,9 @@
+ 		rc6->enabled = false;
+ 	}
+ 
+-	if (rc6->supported)
++	/* Ensure BIOS-enabled GT0 RC6 / Render PG are cleared on boot & resume */
++	if (rc6->supported ||
++	    IS_GFX_GT_IP_RANGE(rc6_to_gt(rc6), IP_VER(12, 70), IP_VER(12, 74)))
+ 		__intel_rc6_disable(rc6);
+ }
+ 

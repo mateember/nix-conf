@@ -7,11 +7,11 @@
   kernel = kernelPackages.kernel;
 
   # Out-of-tree rebuild of ONLY the i915 module (keeps the binary-cached NixOS
-  # kernel while applying our 1-line Meteor Lake GT0 Render PG workaround).
+  # kernel while applying our Meteor Lake GT0 RC6/Render PG workaround).
   # Installed into `updates/` so depmod and initrd prefer it over the stock
   # `kernel/drivers/gpu/drm/i915/i915.ko.xz`.
   i915MtlPatched = kernel.stdenv.mkDerivation {
-    pname = "i915-mtl-no-render-pg";
+    pname = "i915-mtl-no-gt0-rc6";
     version = kernel.version;
 
     src = kernel.src;
@@ -29,8 +29,7 @@
     '';
 
     patches = [
-      ./patches/i915-mtl-disable-render-pg.patch
-      ./patches/i915-mtl-disable-guc-rc.patch
+      ./patches/i915-mtl-disable-gt0-rc6.patch
     ];
 
     dontConfigure = true;
@@ -70,7 +69,7 @@
     '';
 
     meta = {
-      description = "Patched i915 kernel module disabling Meteor Lake GT0 Render Power-Gating (drm/xe#7953)";
+      description = "Patched i915 kernel module disabling Meteor Lake GT0 RC6 and Render PG (drm/i915#14469)";
       platforms = ["x86_64-linux"];
     };
   };
