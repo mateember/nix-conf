@@ -57,12 +57,34 @@
     buildFlags = ["modules"];
     installTargets = ["modules_install"];
 
+    # Fail loudly on a kernel bump if kbuild ever stops installing updates/i915.ko*
+    # (instead of quietly falling back to the stock in-tree i915 module).
+    postInstall = ''
+      shopt -s nullglob
+      mods=("$out/lib/modules/${kernel.modDirVersion}/updates/i915.ko"*)
+      if [ "''${#mods[@]}" -eq 0 ]; then
+        echo "ERROR: patched i915 module missing from $out/lib/modules/${kernel.modDirVersion}/updates/" >&2
+        exit 1
+      fi
+    '';
+
     meta = {
       description = "Patched i915 kernel module disabling Meteor Lake GT0 Render Power-Gating (drm/xe#7953)";
       platforms = ["x86_64-linux"];
     };
   };
 in {
+  assertions = [
+    {
+      assertion = builtins.elem "i915" config.boot.initrd.kernelModules;
+      message = "patcher.nix expects i915 in boot.initrd.kernelModules so the patched MTL Render PG override is active from early boot.";
+    }
+    {
+      assertion = !(builtins.any (p: p == "i915.force_probe=!*") config.boot.kernelParams);
+      message = "patcher.nix i915 override is incompatible with i915.force_probe=!* in boot.kernelParams.";
+    }
+  ];
+
   # ---- Custom Display EDID Override (eDP-1) ---------------------------------
   hardware.firmware = [
     (
