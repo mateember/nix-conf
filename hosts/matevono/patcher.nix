@@ -30,6 +30,7 @@
 
     patches = [
       ./patches/i915-mtl-disable-render-pg.patch
+      ./patches/i915-mtl-disable-guc-rc.patch
     ];
 
     dontConfigure = true;

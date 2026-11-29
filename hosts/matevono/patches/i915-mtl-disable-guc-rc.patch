@@ -1,0 +1,36 @@
+From: mate <mate@matevono>
+Subject: [PATCH] drm/i915/mtl: disable GuC-managed RC6 on GT0 (use HW RC6)
+
+Even with GEN9_RENDER_PG_ENABLE cleared on Meteor Lake GT0 (IP 12.70-12.74),
+GT0 GuC still hit the same hardware lockup state after going idle (0x8101)
+while GuC-managed RC6 (GuCRC) was active.
+
+Disable GuCRC on Meteor Lake GT0 so gen11_rc6_enable() falls back to
+hardware-managed RC6 (GEN6_RC_CTL_HW_ENABLE | GEN6_RC_CTL_RC6_ENABLE |
+GEN6_RC_CTL_EI_MODE(1)), preserving RC6 power savings and leaving GT1 media
+GuCRC untouched.
+
+Refs:
+  https://gitlab.freedesktop.org/drm/xe/kernel/-/work_items/7953
+  https://gitlab.freedesktop.org/drm/i915/kernel/-/work_items/14469
+---
+ drivers/gpu/drm/i915/gt/uc/intel_guc_rc.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/gpu/drm/i915/gt/uc/intel_guc_rc.c b/drivers/gpu/drm/i915/gt/uc/intel_guc_rc.c
+index 111111111111..222222222222 100644
+--- a/drivers/gpu/drm/i915/gt/uc/intel_guc_rc.c
++++ b/drivers/gpu/drm/i915/gt/uc/intel_guc_rc.c
+@@ -12,6 +12,10 @@
+ 
+ static bool __guc_rc_supported(struct intel_guc *guc)
+ {
++	/* MTL GT0: fall back to HW RC6 to avoid GuCRC lockup (drm/i915#14469) */
++	if (IS_GFX_GT_IP_RANGE(guc_to_gt(guc), IP_VER(12, 70), IP_VER(12, 74)))
++		return false;
++
+ 	/* GuC RC is unavailable for pre-Gen12 */
+ 	return guc->submission_supported &&
+ 		GRAPHICS_VER(guc_to_i915(guc)) >= 12;
+-- 
+2.47.0
