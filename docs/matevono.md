@@ -15,7 +15,7 @@
 - `hardware-configuration.nix` — Btrfs subvolumes (`nixroot` -> `/`, `home` -> `/home`, `Games` -> `/home/mate/Games`, mounted with `compress=zstd:1` and `noatime`), vfat `/boot`, 34 GiB swapfile + zramSwap, Intel microcode, and `rtl-sdr`.
 - `assets/` — Custom display EDID (`customedid.bin`) and Limine wallpaper images (`im1.png`, `im2.jpeg`).
 
-## Boot, Graphics & Hardware (`default.nix`)
+## Boot, Graphics & Hardware (`default.nix`, `patcher.nix`)
 
 - **Kernel & GPU**: Uses `linuxPackages_latest` with `i915` in initrd and `iommu.passthrough=1`. `patcher.nix` builds a module-only override of `i915` (`updates/i915.ko.xz`, keeping the binary-cached kernel) applying `patches/i915-mtl-disable-render-pg.patch` to clear `GEN9_RENDER_PG_ENABLE` on Meteor Lake GT0 (`IP 12.70–12.74`) while leaving GT1 media power gating and GT0 RC6 enabled (works around the MTL GuC Render PG wake deadlock, `drm/xe#7953` / `drm/i915#14469`). `patcher.nix` also loads `customedid.bin` for `eDP-1`. Uses `pkgs.mesa` (64-bit + 32-bit) with Intel Arc compute/media packages (`intel-compute-runtime`, `vpl-gpu-rt`, `intel-media-driver`, `level-zero`, `openvino`, `LIBVA_DRIVER_NAME=iHD`).
 - **VM & ZRAM Tuning**: Sets `vm.page-cluster = 0`, `vm.swappiness = 100`, `vm.dirty_background_bytes = 64 MiB`, and `vm.dirty_bytes = 256 MiB`. Disables `NetworkManager-wait-online.service` to speed up boot.
@@ -42,7 +42,7 @@
 
 ## Desktop & Authentication (`desktop.nix`)
 
-- **Sessions**: Enables Hyprland (`withUWSM = true`, `xwayland.enable = true`) and COSMIC desktop with `cosmic-greeter` (Wayland-only, `services.xserver.enable = false`). External dotfiles in `~/dotfiles` supply the Hyprland and Quickshell configs.
+- **Sessions**: Enables Hyprland (`withUWSM = true`, `xwayland.enable = true`, Lua config via `hyprland.lua`) and COSMIC desktop with `cosmic-greeter` (Wayland-only, `services.xserver.enable = false`). External dotfiles in `~/dotfiles` supply the Hyprland and Quickshell configs.
 - **Audio & Portals**: PipeWire (ALSA 32-bit, PulseAudio compat, default dynamic quantum) and `xdg-desktop-portal` configured for Hyprland screen sharing, COSMIC file chooser, and KWallet secret storage.
 - **Howdy & KWallet PAM**:
   - `linux-enable-ir-emitter` (`video2`) + `howdy` using the IR camera by-path device (`dark_threshold = 75`, `timeout = 3`).
