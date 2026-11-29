@@ -5,6 +5,8 @@
 ## Files
 
 - `default.nix` — Hardware, boot/Limine, networking/firewall, power management, sleep workarounds, sudo rules, and core services.
+- `patcher.nix` — Out-of-tree patched `i915` kernel module override (Meteor Lake GT0 Render Power-Gating workaround) and custom `eDP-1` display EDID firmware/kernel params.
+- `patches/` — Kernel module patches applied by `patcher.nix` (`i915-mtl-disable-render-pg.patch`).
 - `desktop.nix` — Hyprland (UWSM) + Quickshell runtime environment, COSMIC desktop/greeter, PipeWire, Howdy/KWallet PAM, portals, and fonts.
 - `packages.nix` — System-wide CLI tools, diagnostics, compilers, browsers, and GUI applications.
 - `sunshine.nix` — Sunshine game-stream host (Moonlight) with a per-session Hyprland headless virtual monitor.
@@ -15,7 +17,7 @@
 
 ## Boot, Graphics & Hardware (`default.nix`)
 
-- **Kernel & GPU**: Uses `linuxPackages_latest` and experimentally switches the Meteor Lake iGPU from `i915` to `xe` in initrd (`i915.force_probe=!*`, `xe.force_probe=*`, PSR left at default). Sets `iommu.passthrough=1` and `intel_iommu=igfx_off` (disables Meteor Lake's dedicated graphics DMAR `dmar0` to avoid GuC TLB issues while `dmar1` stays active in passthrough mode). Loads `customedid.bin` for `eDP-1` and uses `pkgs.mesa` (64-bit + 32-bit) with Intel Arc compute/media packages (`intel-compute-runtime`, `vpl-gpu-rt`, `intel-media-driver`, `level-zero`, `openvino`, `LIBVA_DRIVER_NAME=iHD`).
+- **Kernel & GPU**: Uses `linuxPackages_latest` with `i915` in initrd and `iommu.passthrough=1`. `patcher.nix` builds a module-only override of `i915` (`updates/i915.ko.xz`, keeping the binary-cached kernel) applying `patches/i915-mtl-disable-render-pg.patch` to clear `GEN9_RENDER_PG_ENABLE` on Meteor Lake GT0 (`IP 12.70–12.74`) while leaving GT1 media power gating and GT0 RC6 enabled (works around the MTL GuC Render PG wake deadlock, `drm/xe#7953` / `drm/i915#14469`). `patcher.nix` also loads `customedid.bin` for `eDP-1`. Uses `pkgs.mesa` (64-bit + 32-bit) with Intel Arc compute/media packages (`intel-compute-runtime`, `vpl-gpu-rt`, `intel-media-driver`, `level-zero`, `openvino`, `LIBVA_DRIVER_NAME=iHD`).
 - **VM & ZRAM Tuning**: Sets `vm.page-cluster = 0`, `vm.swappiness = 100`, `vm.dirty_background_bytes = 64 MiB`, and `vm.dirty_bytes = 256 MiB`. Disables `NetworkManager-wait-online.service` to speed up boot.
 - **Extra Kernel Modules & Peripherals**: `xone` and `xpadneo` for Xbox controllers (`xpad` blacklisted), `v4l2loopback`, `acpi_call`, `i2c-dev` (DDC/CI monitor brightness), `sof-firmware`, Bluetooth (experimental features enabled, off on boot), and SANE (`sane-airscan`).
 - **Bootloader & Plymouth**: Limine with Secure Boot enabled, 15 max generations, Nord-themed `2880x1800` UI, a Windows EFI chainload entry, and `darth_vader` Plymouth boot splash.

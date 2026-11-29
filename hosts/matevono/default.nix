@@ -42,6 +42,7 @@ in {
     ../../modules/common.nix
     ./desktop.nix
     ./packages.nix
+    ./patcher.nix
     ./sunshine.nix
     ./virtualisation.nix
   ];
@@ -67,12 +68,6 @@ in {
 
     firmware = [
       pkgs.sof-firmware
-      (
-        pkgs.runCommand "customedid.bin" {compressFirmware = false;} ''
-          mkdir -p $out/lib/firmware/edid
-          cp "${./assets/customedid.bin}" $out/lib/firmware/edid/customedid.bin
-        ''
-      )
     ];
 
     graphics = {
@@ -113,23 +108,10 @@ in {
     kernelPackages = pkgs.linuxPackages_latest;
     extraModulePackages = with config.boot.kernelPackages; [xone v4l2loopback xpadneo acpi_call];
     blacklistedKernelModules = ["xpad"];
-    # initrd.kernelModules = ["i915"];
-    initrd.kernelModules = ["xe"];
+    initrd.kernelModules = ["i915"];
     kernelParams = [
       "splash"
-      "drm.edid_firmware=eDP-1:edid/customedid.bin"
-      "drm_kms_helper.edid_firmware=eDP-1:edid/customedid.bin"
-      "video=eDP-1:e"
-
-      # 1. Switch from i915 to Xe
-      "i915.force_probe=!*"
-      "xe.force_probe=*"
-
-      # 2. Disable PSR for both (Safe to keep both for transitions) /keep it enabled now, it just here for compatibiltiy
-      # "i915.enable_psr=1"
-      # "xe.enable_psr=0"
       "iommu.passthrough=1"
-      "intel_iommu=igfx_off" # Here to fix TLB GuC issues
     ];
 
     kernelModules = ["i2c-dev"];

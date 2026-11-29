@@ -1,0 +1,36 @@
+From: mate <mate@matevono>
+Subject: [PATCH] drm/i915/mtl: disable GT0 render power gating to avoid GuC wake deadlock
+
+On Meteor Lake (IP 12.70-12.74) GT0, GuC firmware (mtl_guc_70.bin 70.53.0 and
+70.83.0) can deadlock waiting for render power-gate wake acknowledgment when a
+context submission collides with the render power-gating transition window
+(~330-480 us after GT0 idle).
+
+Follow the precedent of NEEDS_WaRsDisableCoarsePowerGating() in
+gen9_rc6_enable() and drop GEN9_RENDER_PG_ENABLE on Meteor Lake GT0 while
+keeping whole-GT RC6 and media GT1 power gating intact.
+
+Refs:
+  https://gitlab.freedesktop.org/drm/xe/kernel/-/work_items/7953
+  https://gitlab.freedesktop.org/drm/i915/kernel/-/work_items/14469
+---
+ drivers/gpu/drm/i915/gt/intel_rc6.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/gpu/drm/i915/gt/intel_rc6.c b/drivers/gpu/drm/i915/gt/intel_rc6.c
+index 111111111111..222222222222 100644
+--- a/drivers/gpu/drm/i915/gt/intel_rc6.c
++++ b/drivers/gpu/drm/i915/gt/intel_rc6.c
+@@ -134,6 +134,10 @@ static void gen11_rc6_enable(struct intel_rc6 *rc6)
+ 					      VDN_MFX_POWERGATE_ENABLE(i));
+ 	}
+ 
++	/* MTL GT0: GuC can hang waking render from power gating (drm/xe#7953) */
++	if (IS_GFX_GT_IP_RANGE(gt, IP_VER(12, 70), IP_VER(12, 74)))
++		pg_enable &= ~GEN9_RENDER_PG_ENABLE;
++
+ 	intel_uncore_write_fw(uncore, GEN9_PG_ENABLE, pg_enable);
+ }
+ 
+-- 
+2.47.0
