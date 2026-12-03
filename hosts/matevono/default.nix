@@ -41,6 +41,7 @@ in {
     ./hardware-configuration.nix
     ../../modules/common.nix
     ./desktop.nix
+    ./eac.nix
     ./packages.nix
     ./patcher.nix
     ./sunshine.nix
@@ -168,15 +169,6 @@ in {
         };
       };
     };
-  };
-
-  # ---- Easy Anti-Cheat (Linux v2) -------------------------------------------
-  # Prebuilt, CachyOS-signed kernel specialisation with a separate UEFI
-  # systemd-boot entry deployed via Limine's rebuild hook (never chainloaded).
-  cachyos-eac = {
-    enable = true;
-    nvidia.enable = false;
-    installerCompatibility.enable = true;
   };
 
   # ---- Networking & Firewall ------------------------------------------------
