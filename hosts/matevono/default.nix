@@ -136,6 +136,7 @@ in {
     };
 
     loader = {
+      timeout = 3;
       efi.efiSysMountPoint = "/boot/"; # ← use the same mount point here.
 
       limine = {
@@ -149,7 +150,7 @@ in {
           path: boot():///EFI/Microsoft/Boot/bootmgfw.efi
         '';
         style = {
-          wallpapers = [./assets/im1.png ./assets/im2.jpeg];
+          wallpapers = [./assets/im1.jpeg ./assets/im2.jpeg];
           wallpaperStyle = "stretched";
           interface.resolution = "2880x1800";
           graphicalTerminal = {
@@ -209,6 +210,14 @@ in {
   systemd = {
     services = {
       NetworkManager-wait-online.enable = false;
+      # Do not block login screen (greetd) on network.target; NetworkManager/nftables
+      # start in parallel while the user logs in.
+      systemd-user-sessions.unitConfig.After = [
+        ""
+        "remote-fs.target"
+        "nss-user-lookup.target"
+        "home.mount"
+      ];
       upower.serviceConfig = {
         ProtectSystem = lib.mkForce "no";
         PrivateTmp = lib.mkForce false;
@@ -241,7 +250,6 @@ in {
           "suspend.target"
           "hibernate.target"
           "hybrid-sleep.target"
-          "multi-user.target"
         ];
       };
     };
@@ -372,6 +380,8 @@ in {
 
     printing = {
       enable = true;
+      startWhenNeeded = true;
+      browsed.enable = false;
       drivers = [pkgs.epson-escpr];
     };
   };

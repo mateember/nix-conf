@@ -1,9 +1,14 @@
-{pkgs, ...}: {
+{
+  lib,
+  pkgs,
+  ...
+}: {
   programs.virt-manager.enable = true;
 
   virtualisation = {
     libvirtd = {
       enable = true;
+      onBoot = "ignore";
       qemu = {
         package = pkgs.qemu_kvm;
         vhostUserPackages = [pkgs.virtiofsd];
@@ -29,6 +34,21 @@
       daemon.settings = {
         #ipv6 = true;
       };
+    };
+  };
+
+  # Socket-activate libvirtd on demand instead of starting it eagerly at boot.
+  systemd = {
+    services = {
+      libvirtd = {
+        wantedBy = lib.mkForce [];
+        wants = ["libvirt-guests.service"];
+      };
+      libvirt-guests.wantedBy = lib.mkForce [];
+    };
+    sockets = {
+      libvirtd-ro.wantedBy = ["sockets.target"];
+      libvirtd-admin.wantedBy = ["sockets.target"];
     };
   };
 
