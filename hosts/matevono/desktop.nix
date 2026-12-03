@@ -134,10 +134,6 @@ in {
 
     hyprlock.howdy.enable = true;
     swaylock.howdy.enable = true;
-    sudo.howdy.enable = true;
-    su.howdy.enable = true;
-    polkit-1.howdy.enable = true;
-    systemd-run0.howdy.enable = true;
 
     # cosmic-greeter is implemented via greetd
     greetd.enableKwallet = true;

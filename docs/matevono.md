@@ -49,7 +49,7 @@
 - **Howdy & KWallet PAM**:
   - `howdy` using the IR camera by-path device (`dark_threshold = 75`, `timeout = 3`; the integrated IR emitter is driven natively by the camera firmware).
   - Global Howdy PAM is disabled so login via `cosmic-greeter`/`greetd` still uses a password and unlocks KWallet (`pam_kwallet_init` runs via the `hyprland-kwallet-unlock` user service in Hyprland).
-  - Howdy is enabled on `qs-lock-face`, `hyprlock`, `swaylock`, `sudo`, `su`, `polkit-1`, and `systemd-run0`; `qs-lock` remains password-only so typing a password never blocks on a face scan.
+  - Howdy is enabled only on the lock-screen PAM services (`qs-lock-face`, `hyprlock`, `swaylock`); `qs-lock` remains password-only so typing a password never blocks on a face scan, and `sudo`/`su`/`polkit-1`/`systemd-run0` use password authentication.
 - **Session Services & Helpers**:
   - `polkit-gnome-authentication-agent-1` runs only outside Hyprland (`!XDG_CURRENT_DESKTOP=Hyprland`); Quickshell handles polkit in Hyprland.
   - `services.hypridle` is scoped to Hyprland with system/user profile PATHs.
