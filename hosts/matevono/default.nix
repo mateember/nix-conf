@@ -218,6 +218,11 @@ in {
         "nss-user-lookup.target"
         "home.mount"
       ];
+      # Run binfmt_misc (AppImage) setup in parallel instead of blocking sysinit.target.
+      systemd-binfmt.unitConfig.Before = [
+        ""
+        "shutdown.target"
+      ];
       upower.serviceConfig = {
         ProtectSystem = lib.mkForce "no";
         PrivateTmp = lib.mkForce false;
