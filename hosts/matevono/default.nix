@@ -141,7 +141,7 @@ in {
         enable = true;
         secureBoot.enable = true;
         enableEditor = false;
-        maxGenerations = 15;
+        maxGenerations = 4;
         extraEntries = ''
           /Windows
           protocol: efi_chainload
@@ -168,6 +168,15 @@ in {
         };
       };
     };
+  };
+
+  # ---- Easy Anti-Cheat (Linux v2) -------------------------------------------
+  # Prebuilt, CachyOS-signed kernel specialisation with a separate UEFI
+  # systemd-boot entry deployed via Limine's rebuild hook (never chainloaded).
+  cachyos-eac = {
+    enable = true;
+    nvidia.enable = false;
+    installerCompatibility.enable = true;
   };
 
   # ---- Networking & Firewall ------------------------------------------------

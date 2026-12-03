@@ -15,6 +15,10 @@
       url = "github:rodeyseijkens/t3code-nix";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
+    nix-cachyos-eac-native = {
+      url = "github:Yuna404/nix-cachyos-eac-native";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
   };
 
   outputs = {
@@ -23,6 +27,7 @@
     home-manager,
     vscode-server,
     t3code,
+    nix-cachyos-eac-native,
     ...
   }: let
     system = "x86_64-linux";
@@ -33,6 +38,10 @@
       matevono = lib-unstable.nixosSystem {
         inherit system;
         modules = [
+          nix-cachyos-eac-native.nixosModules.cachyos-eac
+          {
+            nixpkgs.overlays = [nix-cachyos-eac-native.overlays.pinned];
+          }
           ./hosts/matevono
           home-manager.nixosModules.home-manager
           {
