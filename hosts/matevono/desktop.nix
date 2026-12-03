@@ -87,13 +87,7 @@ in {
     tumbler.enable = true;
   };
 
-  # ---- Howdy Facial Authentication & IR Emitter -----------------------------
-  services.linux-enable-ir-emitter = {
-    enable = true;
-    package = pkgs.linux-enable-ir-emitter;
-    device = "video2";
-  };
-
+  # ---- Howdy Facial Authentication ------------------------------------------
   services.howdy = {
     enable = true;
     package = pkgs.howdy;

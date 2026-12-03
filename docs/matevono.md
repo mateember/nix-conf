@@ -47,7 +47,7 @@
 - **Sessions**: Enables Hyprland (`withUWSM = true`, `xwayland.enable = true`, Lua config via `hyprland.lua`) and COSMIC desktop with `cosmic-greeter` (Wayland-only, `services.xserver.enable = false`). External dotfiles in `~/dotfiles` supply the Hyprland and Quickshell configs.
 - **Audio & Portals**: PipeWire (ALSA 32-bit, PulseAudio compat, default dynamic quantum) and `xdg-desktop-portal` configured for Hyprland screen sharing, COSMIC file chooser, and KWallet secret storage.
 - **Howdy & KWallet PAM**:
-  - `linux-enable-ir-emitter` (`video2`) + `howdy` using the IR camera by-path device (`dark_threshold = 75`, `timeout = 3`).
+  - `howdy` using the IR camera by-path device (`dark_threshold = 75`, `timeout = 3`; the integrated IR emitter is driven natively by the camera firmware).
   - Global Howdy PAM is disabled so login via `cosmic-greeter`/`greetd` still uses a password and unlocks KWallet (`pam_kwallet_init` runs via the `hyprland-kwallet-unlock` user service in Hyprland).
   - Howdy is enabled on `qs-lock-face`, `hyprlock`, `swaylock`, `sudo`, `su`, `polkit-1`, and `systemd-run0`; `qs-lock` remains password-only so typing a password never blocks on a face scan.
 - **Session Services & Helpers**:
