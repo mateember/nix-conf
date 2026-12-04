@@ -273,10 +273,13 @@
             "CachyOS CA PEM and DER differ",
         )
         require(enrolled(DB.read_bytes(), certificate), "CachyOS CA is not enrolled in UEFI db")
+        # Trigger x-systemd.automount (if configured) before querying findmnt,
+        # which may report both "autofs" and "vfat" lines for automounted ESPs.
+        os.listdir(args.esp)
         fstype = subprocess.check_output(
             ["findmnt", "-rn", "-o", "FSTYPE", "--mountpoint", str(args.esp)], text=True
         )
-        require(fstype.strip() == "vfat", "An ESP must be mounted at the configured path")
+        require("vfat" in fstype.splitlines(), "An ESP must be mounted at the configured path")
         roots = Path("/nix/var/nix/gcroots/cachyos-eac")
         roots.mkdir(parents=True, exist_ok=True)
         with Path("/run/cachyos-eac.lock").open("a") as lock:
@@ -457,11 +460,9 @@ in {
   specialisation.eac.configuration = {
     system.switch.inhibitors.cachyos-eac = lib.mkForce "eac-${eacKernel.modDirVersion}";
 
-    # FHS directories used by Epic's unmodified Easy Anti-Cheat host installer.
-    systemd.tmpfiles.rules = [
-      "d /usr/local/bin 0755 root root -"
-      "d /usr/lib/systemd/system/sockets.target.d 0755 root root -"
-    ];
+    # Official upstream module for Epic's unmodified Easy Anti-Cheat installer & service
+    # (checks nix-ld/polkit/pkexec and creates /usr/local/bin & sockets.target.d).
+    services.epic-eac.enable = true;
 
     boot.kernelPackages = lib.mkForce eacKernelPackages;
     boot.kernelPatches = lib.mkForce [];
