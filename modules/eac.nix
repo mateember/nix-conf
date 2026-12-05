@@ -489,20 +489,35 @@ in {
       default = "Limine";
       description = "Title of the systemd-boot entry that chainloads Limine.";
     };
+    isSpecialisation = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      internal = true;
+      description = "Set inside the eac specialisation so the Limine hook deploys $1 directly.";
+    };
   };
 
   config = {
     # Prevent live-switching between the normal kernel and the EAC kernel.
     system.switch.inhibitors.cachyos-eac = "normal";
 
-    # Deploy the signed EAC BootSpec alongside Limine on every rebuild/rollback.
-    boot.loader.limine.extraInstallCommands = lib.mkAfter ''
-      if [ -e "$1/specialisation/eac" ]; then
-        ${lib.getExe cachyos-eac-deploy} "$1/specialisation/eac"
-      fi
-    '';
+    # Deploy the signed EAC BootSpec alongside Limine on every rebuild/rollback,
+    # both for outer toplevel builds (`nixos-rebuild boot`) and direct
+    # `--specialisation eac` builds (where `$1` is already the EAC specialisation).
+    boot.loader.limine.extraInstallCommands = lib.mkAfter (
+      if cfg.isSpecialisation
+      then ''
+        ${lib.getExe cachyos-eac-deploy} "$1"
+      ''
+      else ''
+        if [ -e "$1/specialisation/eac" ]; then
+          ${lib.getExe cachyos-eac-deploy} "$1/specialisation/eac"
+        fi
+      ''
+    );
 
     specialisation.eac.configuration = {
+      cachyosEac.isSpecialisation = true;
       system.switch.inhibitors.cachyos-eac = lib.mkForce "eac-${eacKernel.modDirVersion}";
 
       # Official upstream module for Epic's unmodified Easy Anti-Cheat installer & service

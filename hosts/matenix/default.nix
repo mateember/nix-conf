@@ -82,6 +82,7 @@ in {
   # Default systemd-boot (`CachyOS EAC`) to EAC while offering a chainload entry to Limine (Zen kernel).
   cachyosEac = {
     defaultEntry = "cachyos-eac.conf";
+    timeout = 3;
     limineTitle = "Limine (Zen Kernel)";
   };
 
