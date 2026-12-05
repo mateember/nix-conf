@@ -1,6 +1,6 @@
 # NixOS Flake Documentation
 
-This repository contains the NixOS flake configuration for `matevono` (laptop) and `homelab` (home server).
+This repository contains the NixOS flake configuration for `matevono` (laptop), `matenix` (desktop PC), and `homelab` (home server).
 
 ## Structure
 
@@ -12,11 +12,14 @@ This repository contains the NixOS flake configuration for `matevono` (laptop) a
 ├── docs/                      # Project documentation
 │   ├── common.md              # Shared module (modules/common.nix)
 │   ├── matevono.md            # Laptop host (hosts/matevono/)
+│   ├── matenix.md             # Desktop gaming host (hosts/matenix/)
 │   └── homelab.md             # Server host (hosts/homelab/)
 ├── modules/
-│   └── common.nix             # Shared system settings, nix-ld, Tailscale, CLI tools
+│   ├── common.nix             # Shared system settings, nix-ld, Tailscale, CLI tools
+│   └── eac.nix                # Shared Easy Anti-Cheat (Linux v2) specialisation
 └── hosts/
     ├── matevono/              # Laptop configuration + Home Manager
+    ├── matenix/               # Desktop PC configuration + Home Manager
     └── homelab/               # Server configuration, services, backups, Docker configs
 ```
 
@@ -27,13 +30,16 @@ Defined in `flake.nix` for `x86_64-linux`:
 | Input | Source | Purpose |
 | --- | --- | --- |
 | `nixpkgs` | `NixOS/nixpkgs/nixos-26.11` | Base package set for `homelab` |
-| `nixpkgs-unstable` | `NixOS/nixpkgs/nixos-unstable` | Base system for `matevono` and Home Manager |
-| `home-manager` | `nix-community/home-manager` | User environment management for `mate` on `matevono` |
+| `nixpkgs-unstable` | `NixOS/nixpkgs/nixos-unstable` | Base system for `matevono`, `matenix`, and Home Manager |
+| `home-manager` | `nix-community/home-manager` | User environment management for `mate` on `matevono` and `matenix` |
 | `vscode-server` | `nix-community/nixos-vscode-server` | Remote VS Code server support on `homelab` |
+| `t3code` | `rodeyseijkens/t3code-nix` | T3 Code nightly package for desktop hosts |
+| `nix-cachyos-kernel` | `xddxdd/nix-cachyos-kernel` | Prebuilt CachyOS-signed EAC kernel & `epic-eac` module for `matevono` and `matenix` |
 
 ### `nixosConfigurations`
 
-- **`matevono`**: Built with `nixpkgs-unstable`, imports `hosts/matevono/` and `home-manager` (`hosts/matevono/home.nix`). See [matevono.md](matevono.md).
+- **`matevono`**: Built with `nixpkgs-unstable`, imports `hosts/matevono/`, `modules/eac.nix`, and `home-manager` (`hosts/matevono/home.nix`). See [matevono.md](matevono.md).
+- **`matenix`**: Built with `nixpkgs-unstable`, imports `hosts/matenix/`, `modules/eac.nix`, and `home-manager` (`hosts/matenix/home.nix`). See [matenix.md](matenix.md).
 - **`homelab`**: Built with `nixpkgs` (26.11), imports `vscode-server` and `hosts/homelab/`. See [homelab.md](homelab.md).
 
 ## Common Commands
@@ -41,10 +47,12 @@ Defined in `flake.nix` for `x86_64-linux`:
 ```bash
 # Rebuild and switch local host
 sudo nixos-rebuild switch --flake .#matevono
+sudo nixos-rebuild switch --flake .#matenix
 sudo nixos-rebuild switch --flake .#homelab
 
 # Dry-build without activating
 nixos-rebuild dry-build --flake .#matevono
+nixos-rebuild dry-build --flake .#matenix
 
 # Format Nix files
 alejandra .

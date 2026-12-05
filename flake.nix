@@ -58,6 +58,29 @@
         ];
       };
 
+      matenix = lib-unstable.nixosSystem {
+        inherit system;
+        modules = [
+          nix-cachyos-kernel.nixosModules.epic-eac
+          {
+            nixpkgs.overlays = [nix-cachyos-kernel.overlays.pinned];
+          }
+          ./hosts/matenix
+          home-manager.nixosModules.home-manager
+          {
+            home-manager = {
+              useGlobalPkgs = true;
+              useUserPackages = true;
+              backupFileExtension = "nixbk";
+              users.mate = import ./hosts/matenix/home.nix;
+              extraSpecialArgs = {
+                inherit t3code;
+              };
+            };
+          }
+        ];
+      };
+
       homelab = lib.nixosSystem {
         inherit system;
         modules = [

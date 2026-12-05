@@ -1,7 +1,7 @@
 # Easy Anti-Cheat (Linux v2) specialisation backed by official upstream
 # `xddxdd/nix-cachyos-kernel` (prebuilt, CachyOS-signed kernel & systemd-boot).
 #
-# Normal NixOS boots through Limine with our patched kernel/modules; the `eac`
+# Normal NixOS boots through Limine with the host's default kernel/modules; the `eac`
 # specialisation is published to `/boot/EFI/cachyos-eac/` via Limine's rebuild
 # hook and launched directly from UEFI firmware (`CachyOS EAC` entry) so TPM 2.0
 # measured boot and CachyOS distributor signatures remain intact.

@@ -40,8 +40,8 @@ in {
     # Include the results of the hardware scan.
     ./hardware-configuration.nix
     ../../modules/common.nix
+    ../../modules/eac.nix
     ./desktop.nix
-    ./eac.nix
     ./packages.nix
     ./patcher.nix
     ./sunshine.nix

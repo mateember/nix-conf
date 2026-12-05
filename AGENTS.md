@@ -2,11 +2,13 @@
 
 ## Repository Overview
 
-This repository is a multi-host NixOS flake ([flake.nix](flake.nix)) managing two `x86_64-linux` hosts:
+This repository is a multi-host NixOS flake ([flake.nix](flake.nix)) managing three `x86_64-linux` hosts:
 
 - `matevono` (`hosts/matevono/`) — Lenovo Yoga 14IMH9 laptop running `nixos-unstable`, Hyprland (UWSM) + Quickshell, COSMIC desktop/greeter, and Home Manager.
-- `homelab` (`hosts/homelab/`) — Home server running `nixos-26.05`, Nginx reverse proxy, CUPS/Avahi, Samba, Docker Compose services, and automated off-site backups.
+- `matenix` (`hosts/matenix/`) — Desktop gaming/workstation PC (Intel i5-12400F + AMD RX 6600) running `nixos-unstable`, Zen kernel, LACT, GameMode/`scx_lavd`/`ananicy-cpp`, Hyprland (UWSM) + Quickshell, COSMIC, EAC, and Home Manager.
+- `homelab` (`hosts/homelab/`) — Home server running `nixos-26.11`, Nginx reverse proxy, CUPS/Avahi, Samba, Docker Compose services, and automated off-site backups.
 - `modules/common.nix` — Shared NixOS configuration imported by all hosts.
+- `modules/eac.nix` — Shared Easy Anti-Cheat (Linux v2) specialisation imported by desktop hosts.
 - `docs/` — Project documentation describing what each host and module does.
 
 ## Working Guidelines
