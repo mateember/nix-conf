@@ -38,7 +38,7 @@
 
 ## Bootloader & Easy Anti-Cheat (`default.nix`, `modules/eac.nix`)
 
-- **Limine & Plymouth**: Limine with Secure Boot enabled, 3-second timeout, 4 max generations, Nord-themed desktop UI (auto-detected resolution), and `darth_vader` Plymouth splash.
+- **Limine & Plymouth**: Limine with Secure Boot enabled, 3-second timeout, 4 max generations, Nord-themed desktop UI (auto-detected resolution), a Windows EFI chainload entry targeting the Windows ESP (`nvme1n1p1`), and `darth_vader` Plymouth splash.
 - **Easy Anti-Cheat (Linux v2)** (`modules/eac.nix`): Defines the `eac` specialisation backed by official upstream `xddxdd/nix-cachyos-kernel` (`linuxPackages-cachyos-eac`, `systemd-boot-cachyos-signed`, `services.epic-eac.enable = true`). Publishes verified payloads to `/boot/EFI/cachyos-eac/` via Limine's rebuild hook (`cachyos-eac-deploy`), writes `/boot/loader/loader.conf` (`default cachyos-eac.conf`, `timeout 3`, `editor no`) and `/boot/loader/entries/limine.conf` (`Limine (Zen Kernel)` chainload to `/EFI/limine/BOOTX64.EFI`), strips out-of-tree modules (`xone`, `xpadneo`, `v4l2loopback`) while restoring in-tree `xpad` in EAC generations, and provides `cachyos-eac-boot-once` / `cachyos-eac-verify`. Put `CachyOS EAC` first in UEFI `BootOrder` to boot EAC by default and pick Limine from the 3-second `systemd-boot` menu whenever you want the Zen kernel.
 
 ## Desktop, Networking & Services (`desktop.nix`, `default.nix`, `home.nix`)

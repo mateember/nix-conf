@@ -133,6 +133,11 @@ in {
         secureBoot.enable = true;
         enableEditor = false;
         maxGenerations = 4;
+        extraEntries = ''
+          /Windows
+          protocol: efi_chainload
+          path: guid(6360f0ae-8346-4ac0-8075-f7333956fd35):/EFI/Microsoft/Boot/bootmgfw.efi
+        '';
         style = {
           wallpapers = [../matevono/assets/im1.jpeg ../matevono/assets/im2.jpeg];
           wallpaperStyle = "stretched";
