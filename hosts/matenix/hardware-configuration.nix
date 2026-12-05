@@ -18,20 +18,34 @@
   boot.extraModulePackages = [];
 
   fileSystems."/" = {
-    device = "/dev/disk/by-label/nixos";
+    device = "/dev/disk/by-uuid/37cde875-3d6c-4492-b56d-bc8c24d99104";
     fsType = "btrfs";
     options = ["subvol=nixroot" "compress=zstd:1" "noatime"];
   };
 
+  fileSystems."/home" = {
+    device = "/dev/disk/by-uuid/37cde875-3d6c-4492-b56d-bc8c24d99104";
+    fsType = "btrfs";
+    options = ["subvol=home" "compress=zstd:1" "noatime"];
+  };
+  fileSystems."/home/mate/Games" = {
+    device = "/dev/disk/by-uuid/37cde875-3d6c-4492-b56d-bc8c24d99104";
+    fsType = "btrfs";
+    options = ["subvol=Games" "compress=zstd:1" "noatime" "x-gvfs-trash" "user" "exec" "defaults"];
+  };
+
   fileSystems."/boot" = {
-    device = "/dev/disk/by-label/boot";
+    device = "/dev/disk/by-uuid/6C92-1F7A";
     fsType = "vfat";
     options = ["fmask=0077" "dmask=0077" "noauto" "x-systemd.automount" "x-systemd.idle-timeout=60"];
   };
 
-  swapDevices = [];
   zramSwap.enable = true;
-
+  swapDevices = [
+    {
+      device = "/var/lib/swapfile";
+    }
+  ];
   networking.useDHCP = lib.mkDefault true;
 
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
