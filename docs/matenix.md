@@ -10,7 +10,7 @@
 - `sunshine.nix` — Sunshine game-stream host (Moonlight) with VA-API encoding on the RX 6600.
 - `virtualisation.nix` — Socket-activated Libvirt/QEMU/KVM and Docker.
 - `home.nix` — Home Manager configuration for `mate`.
-- `hardware-configuration.nix` — Placeholder hardware scan for Intel i5-12400F (`kvm-intel`, Intel microcode, ZRAM swap). **Regenerate disk mounts with `nixos-generate-config --show-hardware-config` before installing on the physical machine.**
+- `hardware-configuration.nix` — Hardware scan for Intel i5-12400F (`kvm-intel`, Intel microcode, ZRAM + swapfile, Btrfs subvolumes for `/`, `/home`, and `/home/mate/Games`, automounted `/boot`, and the 2 TB `HDD` NTFS drive mounted at `/mnt/HDD` via `ntfs3`).
 - Shared `modules/eac.nix` — Easy Anti-Cheat (Linux v2) `eac` specialisation using upstream `xddxdd/nix-cachyos-kernel`, Limine rebuild hook (`cachyos-eac-deploy`), and `cachyos-eac-boot-once`/`cachyos-eac-verify` helpers.
 
 ## Kernel, GPU & Undervolting (`default.nix`)

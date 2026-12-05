@@ -163,6 +163,7 @@
     lsof
     rar
     e2fsprogs
+    ntfs3g
     ventoy
 
     # --- Hardware Diagnostics, GPU Monitoring & Low-level ---

@@ -1,8 +1,4 @@
-# Placeholder hardware configuration for `matenix` (Intel Core i5-12400F + AMD RX 6600).
-#
-# Before deploying on the physical machine, regenerate disk UUIDs and mount points with:
-#   nixos-generate-config --show-hardware-config
-# and replace the `fileSystems` / `swapDevices` / `initrd.availableKernelModules` entries below.
+# Hardware configuration for `matenix` (Intel Core i5-12400F + AMD RX 6600).
 {
   lib,
   modulesPath,
@@ -28,10 +24,33 @@
     fsType = "btrfs";
     options = ["subvol=home" "compress=zstd:1" "noatime"];
   };
+
   fileSystems."/home/mate/Games" = {
     device = "/dev/disk/by-uuid/37cde875-3d6c-4492-b56d-bc8c24d99104";
     fsType = "btrfs";
     options = ["subvol=Games" "compress=zstd:1" "noatime" "x-gvfs-trash" "user" "exec" "defaults"];
+  };
+
+  fileSystems."/mnt/HDD" = {
+    device = "/dev/disk/by-uuid/562076C82076AF1D";
+    fsType = "ntfs3";
+    noCheck = true;
+    options = [
+      "rw"
+      "uid=1000"
+      "gid=100"
+      "umask=0022"
+      "iocharset=utf8"
+      "windows_names"
+      "hide_dot_files"
+      "prealloc"
+      "noatime"
+      "nofail"
+      "x-systemd.device-timeout=5s"
+      "x-gvfs-show"
+      "x-gvfs-trash"
+      "exec"
+    ];
   };
 
   fileSystems."/boot" = {
