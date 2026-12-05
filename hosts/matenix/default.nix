@@ -79,13 +79,18 @@ in {
     download-buffer-size = 1024288000;
   };
 
+  # Default systemd-boot (`CachyOS EAC`) to EAC while offering a chainload entry to Limine (Zen kernel).
+  cachyosEac = {
+    defaultEntry = "cachyos-eac.conf";
+    limineTitle = "Limine (Zen Kernel)";
+  };
+
   # ---- Boot & Zen Kernel ----------------------------------------------------
   boot = {
     # Zen kernel: 1000 Hz, full preemption (PREEMPT), built-in NTSYNC, ZEN_INTERACTIVE, and sched_ext.
     # The `eac` specialisation in modules/eac.nix overrides this with the signed CachyOS EAC kernel.
     kernelPackages = pkgs.linuxPackages_zen;
     extraModulePackages = with config.boot.kernelPackages; [xone v4l2loopback xpadneo];
-    blacklistedKernelModules = ["xpad"];
     kernelParams = [
       "splash"
       "iommu.passthrough=1"

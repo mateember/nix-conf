@@ -108,7 +108,6 @@ in {
   boot = {
     kernelPackages = pkgs.linuxPackages_latest;
     extraModulePackages = with config.boot.kernelPackages; [xone v4l2loopback xpadneo acpi_call];
-    blacklistedKernelModules = ["xpad"];
     initrd.kernelModules = ["i915"];
     kernelParams = [
       "splash"

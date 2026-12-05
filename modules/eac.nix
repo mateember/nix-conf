@@ -11,6 +11,7 @@
   pkgs,
   ...
 }: let
+  cfg = config.cachyosEac;
   eac = pkgs.cachyosKernels;
   eacKernelPackages = eac.linuxPackages-cachyos-eac;
   eacKernel = eacKernelPackages.kernel;
@@ -213,7 +214,7 @@
                     path.unlink()
 
 
-    def publish(spec, esp, roots, loader, check):
+    def publish(spec, esp, roots, loader, check, default_entry, timeout, limine_title):
         spec, boot = read_spec(spec)
         kernel, initrd = (Path(boot[f]) for f in ("kernel", "initrd"))
         check(kernel)
@@ -249,6 +250,16 @@
             atomic_file(previous, lambda f: f.write(rescue.encode()))
             root_link(roots, "previous", old[0])
         atomic_file(current, lambda f: f.write(pretty_entry(boot, kernel_name, initrd_name).encode()))
+        atomic_file(
+            entries / "limine.conf",
+            lambda f: f.write(f"title {limine_title}\nefi /EFI/limine/BOOTX64.EFI\n".encode()),
+        )
+        atomic_file(
+            esp / "loader/loader.conf",
+            lambda f: f.write(
+                f"default {default_entry}\ntimeout {timeout}\nconsole-mode max\neditor no\n".encode()
+            ),
+        )
         root_link(roots, "current", spec)
         (roots / "pending").unlink(missing_ok=True)
         sync_dir(roots)
@@ -262,6 +273,9 @@
         parser.add_argument("--loader", type=Path, required=True)
         parser.add_argument("--ca", type=Path, required=True)
         parser.add_argument("--ca-der", type=Path, required=True)
+        parser.add_argument("--default-entry", default="limine.conf")
+        parser.add_argument("--timeout", type=int, default=3)
+        parser.add_argument("--limine-title", default="Limine")
         parser.add_argument("specialisation", type=Path)
         args = parser.parse_args()
         require(os.geteuid() == 0, "ESP deployment requires root")
@@ -288,7 +302,16 @@
             def verify(path):
                 subprocess.run(["sbverify", "--cert", str(args.ca), str(path)], check=True)
 
-            publish(args.specialisation, args.esp, roots, args.loader, verify)
+            publish(
+                args.specialisation,
+                args.esp,
+                roots,
+                args.loader,
+                verify,
+                args.default_entry,
+                args.timeout,
+                args.limine_title,
+            )
 
 
     if __name__ == "__main__":
@@ -306,7 +329,10 @@
         --esp ${lib.escapeShellArg config.boot.loader.efi.efiSysMountPoint} \
         --loader ${lib.escapeShellArg loader} \
         --ca ${lib.escapeShellArg "${caPem}"} \
-        --ca-der ${lib.escapeShellArg caDer} "$@"
+        --ca-der ${lib.escapeShellArg caDer} \
+        --default-entry ${lib.escapeShellArg cfg.defaultEntry} \
+        --timeout ${lib.escapeShellArg (toString cfg.timeout)} \
+        --limine-title ${lib.escapeShellArg cfg.limineTitle} "$@"
     '';
   };
 
@@ -447,32 +473,58 @@
     '';
   };
 in {
-  # Prevent live-switching between the normal kernel and the EAC kernel.
-  system.switch.inhibitors.cachyos-eac = "normal";
-
-  # Deploy the signed EAC BootSpec alongside Limine on every rebuild/rollback.
-  boot.loader.limine.extraInstallCommands = lib.mkAfter ''
-    if [ -e "$1/specialisation/eac" ]; then
-      ${lib.getExe cachyos-eac-deploy} "$1/specialisation/eac"
-    fi
-  '';
-
-  specialisation.eac.configuration = {
-    system.switch.inhibitors.cachyos-eac = lib.mkForce "eac-${eacKernel.modDirVersion}";
-
-    # Official upstream module for Epic's unmodified Easy Anti-Cheat installer & service
-    # (checks nix-ld/polkit/pkexec and creates /usr/local/bin & sockets.target.d).
-    services.epic-eac.enable = true;
-
-    boot.kernelPackages = lib.mkForce eacKernelPackages;
-    boot.kernelPatches = lib.mkForce [];
-    boot.extraModulePackages = lib.mkForce [];
-    boot.kernelParams = lib.mkAfter eacKernelParams;
-    boot.kernel.sysctl."kernel.kexec_load_disabled" = 1;
+  options.cachyosEac = {
+    defaultEntry = lib.mkOption {
+      type = lib.types.enum ["cachyos-eac.conf" "limine.conf"];
+      default = "limine.conf";
+      description = "Default systemd-boot entry written to /boot/loader/loader.conf.";
+    };
+    timeout = lib.mkOption {
+      type = lib.types.int;
+      default = 3;
+      description = "systemd-boot menu timeout in seconds.";
+    };
+    limineTitle = lib.mkOption {
+      type = lib.types.str;
+      default = "Limine";
+      description = "Title of the systemd-boot entry that chainloads Limine.";
+    };
   };
 
-  environment.systemPackages = [
-    cachyos-eac-boot-once
-    cachyos-eac-verify
-  ];
+  config = {
+    # Prevent live-switching between the normal kernel and the EAC kernel.
+    system.switch.inhibitors.cachyos-eac = "normal";
+
+    # Deploy the signed EAC BootSpec alongside Limine on every rebuild/rollback.
+    boot.loader.limine.extraInstallCommands = lib.mkAfter ''
+      if [ -e "$1/specialisation/eac" ]; then
+        ${lib.getExe cachyos-eac-deploy} "$1/specialisation/eac"
+      fi
+    '';
+
+    specialisation.eac.configuration = {
+      system.switch.inhibitors.cachyos-eac = lib.mkForce "eac-${eacKernel.modDirVersion}";
+
+      # Official upstream module for Epic's unmodified Easy Anti-Cheat installer & service
+      # (checks nix-ld/polkit/pkexec and creates /usr/local/bin & sockets.target.d).
+      services.epic-eac.enable = true;
+
+      # CachyOS EAC only ships in-tree signed modules (`xpad`, `hid-microsoft`), not out-of-tree
+      # `xone`/`xpadneo`. Disabling `xone`/`xpadneo` restores in-tree `xpad` without wiping
+      # unrelated module blacklists (like `ip_tables` and `usblp`) and avoids failed `hid_xpadneo` loads.
+      hardware.xone.enable = lib.mkForce false;
+      hardware.xpadneo.enable = lib.mkForce false;
+
+      boot.kernelPackages = lib.mkForce eacKernelPackages;
+      boot.kernelPatches = lib.mkForce [];
+      boot.extraModulePackages = lib.mkForce [];
+      boot.kernelParams = lib.mkAfter eacKernelParams;
+      boot.kernel.sysctl."kernel.kexec_load_disabled" = 1;
+    };
+
+    environment.systemPackages = [
+      cachyos-eac-boot-once
+      cachyos-eac-verify
+    ];
+  };
 }
