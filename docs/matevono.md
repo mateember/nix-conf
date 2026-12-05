@@ -52,6 +52,7 @@
   - Howdy is enabled only on the lock-screen PAM services (`qs-lock-face`, `hyprlock`, `swaylock`); `qs-lock` remains password-only so typing a password never blocks on a face scan, and `sudo`/`su`/`polkit-1`/`systemd-run0` use password authentication.
 - **Session Services & Helpers**:
   - `polkit-gnome-authentication-agent-1` runs only outside Hyprland (`!XDG_CURRENT_DESKTOP=Hyprland`); Quickshell handles polkit in Hyprland.
+  - `nm-applet` XDG autostart is disabled everywhere (`Hidden=true` in `~/.config/autostart/nm-applet.desktop`) while keeping `nm-connection-editor` installed.
   - `services.hypridle` is scoped to Hyprland with system/user profile PATHs.
   - `hcs-calendar-events` wraps `~/.config/quickshell/scripts/calendar-events.py` with PyGObject and Evolution Data Server GI typelibs (`evolution-data-server`, `gnome-online-accounts`).
 

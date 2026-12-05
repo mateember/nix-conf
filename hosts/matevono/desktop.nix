@@ -197,8 +197,15 @@ in {
 
   # XDG autostart: UWSM runs XDG autostart entries in Hyprland. Hide the ones the shell replaces
   # (user entries in ~/.config/autostart override the system ones by file name):
-  # polkit-gnome would take the polkit agent slot, nm-applet duplicates the shell's Wi-Fi menu.
+  # polkit-gnome would take the polkit agent slot in Hyprland; nm-applet is disabled everywhere.
   home-manager.users.mate.xdg.configFile = {
+    "autostart/nm-applet.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=NetworkManager Applet
+      Hidden=true
+    '';
+
     "autostart/polkit-gnome-authentication-agent-1.desktop".text = ''
       [Desktop Entry]
       Type=Application
