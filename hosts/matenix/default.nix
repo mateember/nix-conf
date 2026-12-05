@@ -15,6 +15,29 @@
     ${pkgs.scx-loader}/bin/scxctl switch --mode auto >/dev/null 2>&1 || true
     ${pkgs.libnotify}/bin/notify-send -a GameMode "GameMode ended" "Restored balanced desktop profile" >/dev/null 2>&1 || true
   '';
+
+  # WebHID / WebUSB access for ATK Hub (https://hub.atk.pro) with ATK / VXE peripherals
+  # (e.g. VXE R1 NearLink, VID 373b). Installed at priority 70 so systemd's
+  # 73-seat-late.rules processes TAG+="uaccess" (services.udev.extraRules runs at 99).
+  atkHubUdevRules = pkgs.writeTextFile {
+    name = "atk-hub-udev-rules";
+    destination = "/etc/udev/rules.d/70-atk-hub.rules";
+    text = ''
+      ACTION=="remove", GOTO="atk_hub_end"
+
+      # ATK / VXE NearLink wired & wireless receivers (VID 373b)
+      KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="373b", MODE="0660", TAG+="uaccess"
+      SUBSYSTEM=="hidraw", KERNELS=="000[35]:373B:*", MODE="0660", TAG+="uaccess"
+      SUBSYSTEM=="usb", ATTR{idVendor}=="373b", ENV{DEVTYPE}=="usb_device", MODE="0660", TAG+="uaccess"
+
+      # Compx / VXE / VGN wired & 2.4G receivers (VID 3554)
+      KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", MODE="0660", TAG+="uaccess"
+      SUBSYSTEM=="hidraw", KERNELS=="000[35]:3554:*", MODE="0660", TAG+="uaccess"
+      SUBSYSTEM=="usb", ATTR{idVendor}=="3554", ENV{DEVTYPE}=="usb_device", MODE="0660", TAG+="uaccess"
+
+      LABEL="atk_hub_end"
+    '';
+  };
 in {
   imports = [
     # Include the results of the hardware scan.
@@ -319,11 +342,15 @@ in {
     };
 
     # Storage I/O schedulers: `none` for NVMe, `mq-deadline` for SATA SSDs, `bfq` for HDDs.
-    udev.extraRules = ''
-      ACTION=="add|change", KERNEL=="nvme[0-9]n[0-9]", ATTR{queue/scheduler}="none"
-      ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
-      ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
-    '';
+    # Plus priority-70 udev rules for ATK Hub WebHID/WebUSB peripherals.
+    udev = {
+      packages = [atkHubUdevRules];
+      extraRules = ''
+        ACTION=="add|change", KERNEL=="nvme[0-9]n[0-9]", ATTR{queue/scheduler}="none"
+        ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
+        ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+      '';
+    };
 
     fwupd.enable = true;
 
