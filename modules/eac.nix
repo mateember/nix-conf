@@ -489,36 +489,46 @@ in {
       default = "Limine";
       description = "Title of the systemd-boot entry that chainloads Limine.";
     };
-    isSpecialisation = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      internal = true;
-      description = "Set inside the eac specialisation so the Limine hook deploys $1 directly.";
-    };
   };
 
   config = {
     # Prevent live-switching between the normal kernel and the EAC kernel.
     system.switch.inhibitors.cachyos-eac = "normal";
 
-    # Deploy the signed EAC BootSpec alongside Limine on every rebuild/rollback,
-    # both for outer toplevel builds (`nixos-rebuild boot`) and direct
-    # `--specialisation eac` builds (where `$1` is already the EAC specialisation).
-    boot.loader.limine.extraInstallCommands = lib.mkAfter (
-      if cfg.isSpecialisation
-      then ''
-        ${lib.getExe cachyos-eac-deploy} "$1"
-      ''
-      else ''
-        if [ -e "$1/specialisation/eac" ]; then
-          ${lib.getExe cachyos-eac-deploy} "$1/specialisation/eac"
-        fi
-      ''
-    );
+    # Deploy the signed EAC BootSpec alongside Limine on every rebuild/rollback.
+    boot.loader.limine.extraInstallCommands = lib.mkAfter ''
+      if [ -e "$1/specialisation/eac" ]; then
+        ${lib.getExe cachyos-eac-deploy} "$1/specialisation/eac"
+      fi
+    '';
 
     specialisation.eac.configuration = {
-      cachyosEac.isSpecialisation = true;
       system.switch.inhibitors.cachyos-eac = lib.mkForce "eac-${eacKernel.modDirVersion}";
+
+      # When rebuilding directly with `--specialisation eac`, `$1` is the EAC
+      # specialisation rather than the outer (normal/Zen) system. Resolve the
+      # parent generation from the system profile and delegate to the outer
+      # Limine installer so Limine's top default `/NixOS` entry stays on the
+      # normal kernel while `cachyos-eac-deploy` still updates `systemd-boot`.
+      system.build.installBootLoader = lib.mkForce (
+        pkgs.writeScript "limine-eac-install.sh" ''
+          #!${pkgs.runtimeShell}
+          set -euo pipefail
+          target=$(${pkgs.coreutils}/bin/readlink -f "$1")
+          outer=""
+          for profile in /nix/var/nix/profiles/system /nix/var/nix/profiles/system-profiles/* /nix/var/nix/profiles/system-*-link; do
+            if [ -e "$profile/specialisation/eac" ] && [ "$(${pkgs.coreutils}/bin/readlink -f "$profile/specialisation/eac")" = "$target" ]; then
+              outer=$(${pkgs.coreutils}/bin/readlink -f "$profile")
+              break
+            fi
+          done
+          if [ -n "$outer" ]; then
+            exec ${config.system.build.installBootLoader} "$outer"
+          fi
+          ${config.system.build.installBootLoader} "$target"
+          ${lib.getExe cachyos-eac-deploy} "$target"
+        ''
+      );
 
       # Official upstream module for Epic's unmodified Easy Anti-Cheat installer & service
       # (checks nix-ld/polkit/pkexec and creates /usr/local/bin & sockets.target.d).
