@@ -103,6 +103,7 @@ in {
     kdePackages.kolourpaint
     yt-dlp
     uxplay
+    protontricks
     plantuml
 
     # --- Desktop UI, Shell & Window Management (Quickshell / Wayland) ---

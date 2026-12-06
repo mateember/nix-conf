@@ -104,6 +104,7 @@
       enable = true;
       binfmt = true;
       package = pkgs.appimage-run.override {
+        # buildFHSEnv = args: pkgs.buildFHSEnv (args // {multiArch = true;});
         extraPkgs = p:
           with p; [
             webkitgtk_4_1
