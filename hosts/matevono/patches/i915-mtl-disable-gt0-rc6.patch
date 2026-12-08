@@ -1,5 +1,5 @@
 From: mate <mate@matevono>
-Subject: [PATCH] drm/i915/mtl: disable GT0 RC6 and render power gating to avoid GuC lockup
+Subject: [PATCH] drm/i915/mtl: disable runtime GT0 RC6/render PG, park GT0 in RC6 for s2idle
 
 On Meteor Lake (IP 12.70-12.74) GT0, GuC (mtl_guc_70.bin 70.53.0 and 70.83.0)
 silently locks up at PC 0x0000a511 (0xC0B8=0x80202100, 0xC028=0x2,
@@ -10,15 +10,32 @@ Clearing only GEN9_RENDER_PG_ENABLE eliminated the frequent 0x8104 trigger
 but still locked up at 0x8101 under both GuC-managed RC6 (GuCRC) and
 hardware-managed RC6 (with GuCRC disabled).
 
-Follow the existing Meteor Lake stepping precedent in rc6_supported() and
-disable RC6 + Render PG on Meteor Lake GT0 (sanitizing GEN9_PG_ENABLE and
-GEN6_RC_CONTROL on both boot and s2idle resume) while leaving standalone
-media GT1 RC6, GuCRC, and Media PG untouched.
+However, leaving GT0 out of RC6 during s2idle blocks Meteor Lake from
+reaching PC10 / S0ix, increasing suspend battery drain ~15x (~3%/h instead
+of ~0.2%/h) and draining the battery overnight.
+
+Disable runtime RC6 + Render PG on Meteor Lake GT0 (sanitizing
+GEN9_PG_ENABLE and GEN6_RC_CONTROL on both boot and resume), while parking
+GT0 into manual RC6 during PM_SUSPEND_TO_IDLE in intel_gt_suspend_late()
+after intel_uc_suspend() has already stopped/sanitized GuC. On resume,
+intel_gt_resume() calls intel_rc6_sanitize() to clear GT0 RC6/PG before
+GuC is reloaded. Standalone media GT1 RC6, GuCRC, and Media PG remain
+untouched.
 
 Refs:
   https://gitlab.freedesktop.org/drm/xe/kernel/-/work_items/7953
   https://gitlab.freedesktop.org/drm/i915/kernel/-/work_items/14469
 ---
+--- a/drivers/gpu/drm/i915/gt/intel_rc6.h
++++ b/drivers/gpu/drm/i915/gt/intel_rc6.h
+@@ -17,6 +17,7 @@
+ 
+ void intel_rc6_unpark(struct intel_rc6 *rc6);
+ void intel_rc6_park(struct intel_rc6 *rc6);
++void intel_rc6_suspend_s2idle(struct intel_rc6 *rc6);
+ 
+ void intel_rc6_sanitize(struct intel_rc6 *rc6);
+ void intel_rc6_enable(struct intel_rc6 *rc6);
 --- a/drivers/gpu/drm/i915/gt/intel_rc6.c
 +++ b/drivers/gpu/drm/i915/gt/intel_rc6.c
 @@ -518,6 +518,12 @@
@@ -27,7 +44,7 @@ Refs:
  
 +	if (IS_GFX_GT_IP_RANGE(gt, IP_VER(12, 70), IP_VER(12, 74))) {
 +		drm_notice(&i915->drm,
-+			   "MTL GT0 RC6 and render PG disabled (drm/i915#14469)\n");
++			   "MTL GT0 runtime RC6 and render PG disabled (drm/i915#14469)\n");
 +		return false;
 +	}
 +
@@ -39,9 +56,59 @@ Refs:
  	}
  
 -	if (rc6->supported)
-+	/* Ensure BIOS-enabled GT0 RC6 / Render PG are cleared on boot & resume */
++	/* Ensure BIOS/s2idle GT0 RC6 & PG are cleared on boot & resume */
 +	if (rc6->supported ||
 +	    IS_GFX_GT_IP_RANGE(rc6_to_gt(rc6), IP_VER(12, 70), IP_VER(12, 74)))
  		__intel_rc6_disable(rc6);
  }
  
+@@ -711,6 +719,34 @@
+ 	intel_uncore_write_fw(uncore, GEN6_RC_STATE, target << RC_SW_TARGET_STATE_SHIFT);
+ }
+ 
++void intel_rc6_suspend_s2idle(struct intel_rc6 *rc6)
++{
++	struct intel_gt *gt = rc6_to_gt(rc6);
++	struct intel_uncore *uncore = gt->uncore;
++
++	if (rc6->supported ||
++	    !IS_GFX_GT_IP_RANGE(gt, IP_VER(12, 70), IP_VER(12, 74)))
++		return;
++
++	/*
++	 * Runtime RC6 is disabled on MTL GT0 to avoid GuC lockups
++	 * (drm/i915#14469), but leaving GT0 out of RC6 during s2idle blocks
++	 * PC10/S0ix. GuC is already suspended/sanitized at this point, so
++	 * park GT0 into manual RC6 for s2idle; intel_rc6_sanitize() clears
++	 * it again on resume before GuC is reloaded.
++	 */
++	intel_uncore_forcewake_get(uncore, FORCEWAKE_ALL);
++	intel_uncore_write_fw(uncore, GEN9_MEDIA_PG_IDLE_HYSTERESIS, 60);
++	intel_uncore_write_fw(uncore, GEN9_RENDER_PG_IDLE_HYSTERESIS, 60);
++	intel_uncore_write_fw(uncore, GEN9_PG_ENABLE,
++			      GEN9_MEDIA_PG_ENABLE |
++			      GEN11_MEDIA_SAMPLER_PG_ENABLE);
++	intel_uncore_write_fw(uncore, GEN6_RC_CONTROL, GEN6_RC_CTL_RC6_ENABLE);
++	intel_uncore_write_fw(uncore, GEN6_RC_STATE,
++			      0x4 << RC_SW_TARGET_STATE_SHIFT);
++	intel_uncore_forcewake_put(uncore, FORCEWAKE_ALL);
++}
++
+ void intel_rc6_disable(struct intel_rc6 *rc6)
+ {
+ 	if (!rc6->enabled)
+--- a/drivers/gpu/drm/i915/gt/intel_gt_pm.c
++++ b/drivers/gpu/drm/i915/gt/intel_gt_pm.c
+@@ -367,8 +367,11 @@
+ 	 * powermanagement enabled, but we also retain system state and so
+ 	 * it remains safe to keep on using our allocated memory.
+ 	 */
+-	if (pm_suspend_target() == PM_SUSPEND_TO_IDLE)
++	if (pm_suspend_target() == PM_SUSPEND_TO_IDLE) {
++		with_intel_runtime_pm(gt->uncore->rpm, wakeref)
++			intel_rc6_suspend_s2idle(&gt->rc6);
+ 		return;
++	}
+ 
+ 	with_intel_runtime_pm(gt->uncore->rpm, wakeref) {
+ 		intel_rps_disable(&gt->rps);
