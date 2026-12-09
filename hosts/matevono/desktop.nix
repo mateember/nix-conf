@@ -283,7 +283,23 @@ in {
 
   # ---- Shell Runtime Dependencies -------------------------------------------
   # Idle daemon as a systemd user service (started by graphical-session.target via UWSM).
-  services.hypridle.enable = true;
+  # Patch hypridle 0.1.8 with upstream PR #215 so transient idle inhibitors
+  # (e.g. fwupd-refresh / udisksd) don't recreate already-idled listeners and
+  # drop their pending on-resume (DPMS wake) event.
+  services.hypridle = {
+    enable = true;
+    package = pkgs.hypridle.overrideAttrs (old: {
+      patches =
+        (old.patches or [])
+        ++ lib.optionals (lib.versionOlder old.version "0.1.9") [
+          (pkgs.fetchpatch {
+            name = "hypridle-only-rearm-inhibited-listeners.patch";
+            url = "https://github.com/hyprwm/hypridle/commit/3b6ad31af62185a3565e39f55969b4fa73853ead.patch";
+            hash = "sha256-rRklX2dkRctKoqMFIf5PYq6/wL+nBopHpOaVPbM/BL8=";
+          })
+        ];
+    });
+  };
 
   # quickshell itself is in home.nix.
   environment.systemPackages =
