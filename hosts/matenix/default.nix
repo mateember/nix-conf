@@ -122,7 +122,7 @@ in {
       "split_lock_detect=off"
     ];
 
-    kernelModules = ["i2c-dev" "coretemp"];
+    kernelModules = ["i2c-dev" "coretemp" "ntsync"];
 
     kernel.sysctl = {
       # ZRAM & writeback tuning
@@ -332,6 +332,9 @@ in {
         default_mode = "Auto";
       };
     };
+
+
+		hardware.openrgb.enable = true;
 
     # Automatic process priority tuning for Steam/Wine/Proton/native games and background tasks
     # (works even for games launched without `gamemoderun`).
