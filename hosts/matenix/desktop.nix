@@ -5,6 +5,7 @@
 # The dotfiles (~/dotfiles/config/hypr, ~/dotfiles/config/quickshell) hold the configs;
 # this module provides the session, PAM/portal/hardware bits and every runtime dependency.
 {
+  config,
   lib,
   pkgs,
   ...
@@ -22,6 +23,44 @@
   hcs-calendar-events = pkgs.writeShellScriptBin "hcs-calendar-events" ''
     export GI_TYPELIB_PATH=${lib.makeSearchPath "lib/girepository-1.0" typelibs}''${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}
     exec ${pythonCalendar}/bin/python3 "''${HCS_CALENDAR_SCRIPT:-$HOME/.config/quickshell/scripts/calendar-events.py}" "$@"
+  '';
+
+  # Boot auto-login wrapper: marks this session for immediate locking once Hyprland is up,
+  # then hands off to UWSM with the same command as hyprland-uwsm.desktop.
+  autologinHyprland = pkgs.writeShellScript "matenix-autologin-hyprland" ''
+    [ -r /etc/profile ] && . /etc/profile
+    runtime_dir="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    mkdir -p "$runtime_dir"
+    touch "$runtime_dir/hcs-autologin-lock"
+    exec ${pkgs.uwsm}/bin/uwsm start -e -D Hyprland hyprland.desktop
+  '';
+
+  autologinLock = pkgs.writeShellScript "matenix-autologin-lock" ''
+    runtime_dir="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    rm -f "$runtime_dir/hcs-autologin-lock"
+    exec /home/mate/.config/hypr/scripts/lock.sh lock
+  '';
+
+  # Desktop hypridle config: lock + turn displays off on idle, never auto-suspend
+  # (explicit suspend still locks via before_sleep_cmd and wakes cleanly via after_sleep_cmd).
+  hypridleDesktopConf = pkgs.writeText "hypridle-matenix.conf" ''
+    general {
+        inhibit_sleep = 3
+        lock_cmd = ~/.config/hypr/scripts/lock.sh
+        before_sleep_cmd = ~/.config/hypr/scripts/lock.sh sleep; playerctl pause-all
+        after_sleep_cmd = ~/.config/hypr/scripts/lock.sh wake; ~/.config/hypr/scripts/wake-panel.sh
+    }
+
+    listener {
+        timeout = 245
+        on-timeout = loginctl lock-session
+    }
+
+    listener {
+        timeout = 250
+        on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })'
+        on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })'; ~/.config/hypr/scripts/reassert-cursor.sh
+    }
   '';
 in {
   # ---- Sessions -------------------------------------------------------------
@@ -76,6 +115,13 @@ in {
         enable = false;
         user = "mate";
       };
+    };
+
+    # Auto-login into Hyprland (UWSM) on boot so Sunshine is reachable after unattended reboots,
+    # immediately locked by hcs-autologin-lock.service; logging out falls back to cosmic-greeter.
+    greetd.settings.initial_session = {
+      user = "mate";
+      command = "${autologinHyprland}";
     };
 
     getty.autologinUser = null;
@@ -139,9 +185,25 @@ in {
       };
     };
 
+    hcs-autologin-lock = {
+      description = "Lock Hyprland immediately after boot auto-login";
+      wantedBy = ["graphical-session.target"];
+      after = ["wayland-session-waitenv.service"];
+      path = ["/etc/profiles/per-user/mate" "/run/current-system/sw"];
+      unitConfig = {
+        ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
+        ConditionPathExists = "%t/hcs-autologin-lock";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${autologinLock}";
+      };
+    };
+
     hypridle = {
       path = ["/etc/profiles/per-user/mate" "/run/current-system/sw"];
       unitConfig.ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
+      serviceConfig.ExecStart = ["" "${config.services.hypridle.package}/bin/hypridle -c ${hypridleDesktopConf}"];
     };
   };
 
@@ -192,6 +254,8 @@ in {
       AMD_VULKAN_ICD = "RADV";
       # Emoji list for the launcher's emoji picker (":" mode, SUPER period).
       HCS_EMOJI_FILE = "${pkgs.unicode-emoji}/share/unicode/emoji/emoji-test.txt";
+      # Desktop hypridle config path so Quickshell Settings displays the active (no-sleep) schedule.
+      HYPRIDLE_CONFIG = "${hypridleDesktopConf}";
     };
     variables = {
       QT_QPA_PLATFORMTHEME = lib.mkForce "qt6ct";

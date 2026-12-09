@@ -5,9 +5,9 @@
 ## Files
 
 - `default.nix` — Desktop hardware (`amdgpu` OverDrive/OpenCL, Mesa), Zen kernel, Limine bootloader, gaming/performance tuning (`gamemode`, `scx-loader`, `ananicy-cpp`, `lact`, sysctl/I/O rules), networking/firewall, sudo/Polkit rules, and core services.
-- `desktop.nix` — Hyprland (UWSM) + Quickshell runtime environment, COSMIC desktop/greeter, PipeWire, password-only lock-screen PAM + KWallet unlock, portals, RADV Vulkan default, and fonts.
+- `desktop.nix` — Hyprland (UWSM) + Quickshell runtime environment, `greetd` boot auto-login into Hyprland with immediate session lock (`hcs-autologin-lock.service`, falling back to `cosmic-greeter` on logout), no-sleep desktop `hypridle` config, COSMIC desktop/greeter, PipeWire, password-only lock-screen PAM + KWallet unlock, portals, RADV Vulkan default, and fonts.
 - `packages.nix` — System-wide CLI tools, GPU diagnostics (`amdgpu_top`, `vulkan-tools`), Steam (with Gamescope session & LAN transfer firewall), Gamescope (`CAP_SYS_NICE`), compilers, browsers, and GUI applications.
-- `sunshine.nix` — Sunshine game-stream host (Moonlight) with VA-API encoding on the RX 6600.
+- `sunshine.nix` — Sunshine game-stream host (Moonlight) auto-started as a Hyprland `systemd --user` service with VA-API encoding on the RX 6600.
 - `virtualisation.nix` — Socket-activated Libvirt/QEMU/KVM and Docker.
 - `home.nix` — Home Manager configuration for `mate`.
 - `hardware-configuration.nix` — Hardware scan for Intel i5-12400F (`kvm-intel`, Intel microcode, ZRAM + swapfile, Btrfs subvolumes for `/`, `/home`, and `/home/mate/Games`, automounted `/boot`, and the 2 TB `HDD` NTFS drive mounted at `/mnt/HDD` via `ntfs3`).
@@ -41,7 +41,9 @@
 - **Limine & Plymouth**: Limine with Secure Boot enabled, 3-second timeout, 4 max generations, Nord-themed desktop UI (auto-detected resolution), a Windows EFI chainload entry targeting the Windows ESP (`nvme1n1p1`), and `darth_vader` Plymouth splash.
 - **Easy Anti-Cheat (Linux v2)** (`modules/eac.nix`): Defines the `eac` specialisation backed by official upstream `xddxdd/nix-cachyos-kernel` (`linuxPackages-cachyos-eac`, `systemd-boot-cachyos-signed`, `services.epic-eac.enable = true`). Publishes verified payloads to `/boot/EFI/cachyos-eac/` via Limine's rebuild hook (`cachyos-eac-deploy`), writes `/boot/loader/loader.conf` (`default cachyos-eac.conf`, `timeout 3`, `editor no`) and `/boot/loader/entries/limine.conf` (`Limine (Zen Kernel)` chainload to `/EFI/limine/BOOTX64.EFI`), strips out-of-tree modules (`xone`, `xpadneo`, `v4l2loopback`) while restoring in-tree `xpad` in EAC generations, and provides `cachyos-eac-boot-once` / `cachyos-eac-verify`. Put `CachyOS EAC` first in UEFI `BootOrder` to boot EAC by default and pick Limine from the 3-second `systemd-boot` menu whenever you want the Zen kernel.
 
-## Desktop, Networking & Services (`desktop.nix`, `default.nix`, `home.nix`)
+## Desktop, Sunshine & Services (`desktop.nix`, `sunshine.nix`, `default.nix`, `home.nix`)
 
-- **Desktop**: Same Hyprland (UWSM) + Quickshell + COSMIC + PipeWire + KWallet + portals setup as `matevono`, without Howdy IR face authentication or Intel VA-API overrides.
+- **Desktop & Boot Auto-Login**: Same Hyprland (UWSM) + Quickshell + COSMIC + PipeWire + KWallet + portals setup as `matevono`, without Howdy IR face authentication or Intel VA-API overrides. On boot, `greetd`'s `initial_session` auto-logs `mate` into Hyprland (UWSM) and `hcs-autologin-lock.service` immediately locks the session via `lock.sh` (`WlSessionLock`); logging out falls back to `cosmic-greeter`.
+- **Desktop Idle Policy (`hypridle`)**: Uses a desktop-specific `hypridle` config (`HYPRIDLE_CONFIG`) that locks at 4m 5s and turns monitors off (DPMS) at 4m 10s, with **no** automatic idle suspend (`before_sleep_cmd`/`after_sleep_cmd` remain active for explicit suspend).
+- **Sunshine Streaming (`sunshine.nix`)**: Runs automatically in Hyprland via `sunshine.service` (`systemd --user`, bound to `graphical-session.target`), so Moonlight can connect and unlock the session even after an unattended reboot. User config (`~/.config/sunshine/{sunshine.conf,apps.json}`) stays mutable outside Nix (`capture = wlr`, `output_name = REMOTE`, VA-API on `/dev/dri/renderD128`, `prep-cmd` calling `~/.scripts/sunshine.sh start|stop`).
 - **Networking & Services**: NetworkManager (`systemd-resolved`, `networkmanager-strongswan`), `nftables` firewall (KDE Connect, Sunshine, Steam Remote Play & LAN transfers, `virbr0`/`vnet3`), Bluetooth enabled on boot, SANE (`sane-airscan`), `fwupd`, `usbmuxd`, `syncthing`, Tailscale routing (`both`), socket-activated CUPS (`epson-escpr`), and fast boot systemd adjustments (`NetworkManager-wait-online` disabled, `systemd-user-sessions` and `systemd-binfmt` unblocked).
