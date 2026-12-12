@@ -3,6 +3,7 @@
   lib,
   pkgs,
   t3code,
+  helium,
   ...
 }: let
   # Wrap pre-built quickshell with qtmultimedia (native video/APNG wallpapers)
@@ -96,6 +97,9 @@ in {
     zellij
     fastfetch
     just
+
+    # --- Web Browsers ---
+    helium.packages.x86_64-linux.helium-widevine
 
     # --- Media, Graphics & Streaming ---
     celluloid

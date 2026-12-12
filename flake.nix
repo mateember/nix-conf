@@ -15,6 +15,10 @@
       url = "github:rodeyseijkens/t3code-nix";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
+    helium = {
+      url = "github:amaanq/helium-flake";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
     nix-cachyos-kernel = {
       url = "github:xddxdd/nix-cachyos-kernel";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
@@ -27,6 +31,7 @@
     home-manager,
     vscode-server,
     t3code,
+    helium,
     nix-cachyos-kernel,
     ...
   }: let
@@ -51,7 +56,7 @@
               backupFileExtension = "nixbk";
               users.mate = import ./hosts/matevono/home.nix;
               extraSpecialArgs = {
-                inherit t3code;
+                inherit t3code helium;
               };
             };
           }
@@ -74,7 +79,7 @@
               backupFileExtension = "nixbk";
               users.mate = import ./hosts/matenix/home.nix;
               extraSpecialArgs = {
-                inherit t3code;
+                inherit t3code helium;
               };
             };
           }

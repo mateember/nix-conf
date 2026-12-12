@@ -52,6 +52,26 @@
         "type": "github"
       }
     },
+    "helium": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs-unstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797010493,
+        "narHash": "sha256-ksdN067di8A+iNAeo9kk+qK6xcIVGfNq0x3HMjarAP8=",
+        "owner": "amaanq",
+        "repo": "helium-flake",
+        "rev": "1f35bf550d7416f6ce593dfc116f4728b11ab971",
+        "type": "github"
+      },
+      "original": {
+        "owner": "amaanq",
+        "repo": "helium-flake",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -59,13 +79,10 @@
         ]
       },
       "locked": {
-        "lastModified": 1796710576,
-        "narHash": "sha256-CtXp+8J+20o1ujJIWB8DDrRlKYeEKhdS8BHajrOI93E=",
         "lastModified": 1797038586,
         "narHash": "sha256-BAeblF1vhRSieACIPO/f7nRQf3Sg+SjUnzUfTohkbkg=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "8eb1f6c4d3ab977a0d154dd4f057cdebefaacc1e",
         "rev": "0b24159c6be524bdfa9f757e679c3d3f35cae85e",
         "type": "github"
       },
@@ -84,13 +101,10 @@
         ]
       },
       "locked": {
-        "lastModified": 1796709524,
-        "narHash": "sha256-fMlDtn502IUZSeyjFfd4O1k4pmSBRmdGeDK1IGZatAg=",
         "lastModified": 1797066563,
         "narHash": "sha256-vNfYIau/npSHA8NRGLQ+1ORrXh/FVRkg6ZlJc5gD4lA=",
         "owner": "xddxdd",
         "repo": "nix-cachyos-kernel",
-        "rev": "b99bd631a41cd2a3fed010a305826ade1b664b72",
         "rev": "25715fe8483d0eb539599056aebcad2125c2b7de",
         "type": "github"
       },
@@ -102,13 +116,10 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1796465000,
-        "narHash": "sha256-XLk/3XG8HewsCup96zvoSelliDgIY5J/uQJTBHFRLLk=",
         "lastModified": 1797017673,
         "narHash": "sha256-iymC29jMV29VhmTBraYRszDg0RDEN/sXHIOt4IYfLHE=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "c8885d2a398f53541d10ffc942829889bb43c941",
         "rev": "66c57d8321982360dbdfea29dc7815778ae28b97",
         "type": "github"
       },
@@ -167,6 +178,7 @@
     },
     "root": {
       "inputs": {
+        "helium": "helium",
         "home-manager": "home-manager",
         "nix-cachyos-kernel": "nix-cachyos-kernel",
         "nixpkgs": "nixpkgs",
@@ -182,13 +194,10 @@
         ]
       },
       "locked": {
-        "lastModified": 1796710096,
-        "narHash": "sha256-gmZnSnA6DoaNMKFlMA4sZWA4c3lDKu6ZLyddnknuKM0=",
         "lastModified": 1797055740,
         "narHash": "sha256-/FRQTYMgv3QxCrqbG/FqU+4iOdwinQnUJAXpCpS7TVE=",
         "owner": "rodeyseijkens",
         "repo": "t3code-nix",
-        "rev": "6f6d82efe81907ac87320b955c6a742a58d05ec7",
         "rev": "adde2ad385b6fe8d92141631dfc41bf6d6c0624c",
         "type": "github"
       },
