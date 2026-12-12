@@ -265,7 +265,6 @@
 
     # --- Applications, Browsers, Gaming & Remote Access ---
     firefox
-    brave-origin
     github-desktop
     freerdp
     mangohud

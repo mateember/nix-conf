@@ -104,7 +104,6 @@ in {
     # --- Web Browsers ---
     helium.packages.x86_64-linux.helium-widevine
     # google-chrome
-    # brave-origin
 
     # --- Media, Graphics & Streaming ---
     celluloid
