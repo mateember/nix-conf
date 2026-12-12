@@ -91,7 +91,6 @@ in {
     zed-editor-fhs
     arduino-ide
     lmstudio
-    antigravity-cli
     antigravity-hub
     opencode
     t3code.packages.x86_64-linux.t3code-nightly
