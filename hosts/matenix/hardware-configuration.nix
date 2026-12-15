@@ -16,7 +16,7 @@
   fileSystems."/" = {
     device = "/dev/disk/by-uuid/37cde875-3d6c-4492-b56d-bc8c24d99104";
     fsType = "btrfs";
-    options = ["subvol=nixroot" "compress=zstd:1" "noatime"];
+    options = ["subvol=nixroot" "compress=zstd:1" "noatime" "space_cache=v2"];
   };
 
   fileSystems."/home" = {
