@@ -38,6 +38,52 @@
       LABEL="atk_hub_end"
     '';
   };
+
+  # Full unit replacements for upstream systemd units whose After=/Before= dependencies
+  # cannot be cleared with empty drop-in assignments (`After=` / `Before=` in overrides.conf).
+  bootOptSystemdUnits = pkgs.runCommand "matenix-boot-opt-units" {} ''
+    mkdir -p "$out/lib/systemd/system"
+
+    # Do not block login (greetd) on network.target; NetworkManager/nftables start in parallel.
+    cat > "$out/lib/systemd/system/systemd-user-sessions.service" <<'EOF'
+    [Unit]
+    Description=Permit User Sessions
+    Documentation=man:systemd-user-sessions.service(8)
+    After=remote-fs.target nss-user-lookup.target home.mount
+
+    [Service]
+    Type=oneshot
+    RemainAfterExit=yes
+    ExecStart=${config.systemd.package}/lib/systemd/systemd-user-sessions start
+    ExecStop=${config.systemd.package}/lib/systemd/systemd-user-sessions stop
+    X-RestartIfChanged=false
+    EOF
+
+    # Register binfmt_misc (AppImage) during multi-user.target instead of blocking sysinit.target.
+    cat > "$out/lib/systemd/system/systemd-binfmt.service" <<'EOF'
+    [Unit]
+    Description=Set Up Additional Binary Formats
+    Documentation=man:systemd-binfmt.service(8) man:binfmt.d(5)
+    DefaultDependencies=no
+    Conflicts=shutdown.target
+    After=proc-sys-fs-binfmt_misc.automount proc-sys-fs-binfmt_misc.mount local-fs.target systemd-tmpfiles-setup.service
+    Before=shutdown.target
+    ConditionPathIsMountPoint=/proc/sys/fs/binfmt_misc
+    ConditionDirectoryNotEmpty=|/lib/binfmt.d
+    ConditionDirectoryNotEmpty=|/usr/lib/binfmt.d
+    ConditionDirectoryNotEmpty=|/usr/local/lib/binfmt.d
+    ConditionDirectoryNotEmpty=|/etc/binfmt.d
+    ConditionDirectoryNotEmpty=|/run/binfmt.d
+    ${lib.optionalString (config.environment.etc ? "binfmt.d/nixos.conf") "X-Restart-Triggers=${config.environment.etc."binfmt.d/nixos.conf".source}"}
+
+    [Service]
+    Type=oneshot
+    RemainAfterExit=yes
+    ExecStart=${config.systemd.package}/lib/systemd/systemd-binfmt
+    ExecStop=${config.systemd.package}/lib/systemd/systemd-binfmt --unregister
+    TimeoutSec=90s
+    EOF
+  '';
 in {
   imports = [
     # Include the results of the hardware scan.
@@ -73,7 +119,7 @@ in {
     i2c.enable = true;
 
     amdgpu = {
-      initrd.enable = true; # Early KMS amdgpu in stage 1 (high-res Plymouth & console)
+      initrd.enable = false; # Load amdgpu asynchronously via udev in stage 2 (avoids ~43 MiB initrd bloat and ~5s stage-1 block)
       overdrive.enable = true; # Unlocks pp_od_clk_voltage & max power cap for LACT undervolting/OC
       opencl.enable = true; # ROCm OpenCL runtime
     };
@@ -116,7 +162,6 @@ in {
     kernelPackages = pkgs.linuxPackages_zen;
     extraModulePackages = with config.boot.kernelPackages; [xone v4l2loopback xpadneo];
     kernelParams = [
-      "splash"
       "iommu.passthrough=1"
       # Prevent Intel Alder Lake (12400F) split-lock throttling stutters in Proton/Windows games.
       "split_lock_detect=off"
@@ -137,15 +182,7 @@ in {
       "fs.file-max" = 2097152;
     };
 
-    plymouth = {
-      enable = true;
-      theme = "darth_vader";
-      themePackages = with pkgs; [
-        (adi1090x-plymouth-themes.override {
-          selected_themes = ["darth_vader"];
-        })
-      ];
-    };
+    plymouth.enable = false;
 
     loader = {
       timeout = 3;
@@ -217,23 +254,27 @@ in {
   };
 
   # ---- Systemd Boot Optimization --------------------------------------------
-  systemd.services = {
-    NetworkManager-wait-online.enable = false;
-    # Do not block login screen (greetd) on network.target; NetworkManager/nftables
-    # start in parallel while the user logs in.
-    systemd-user-sessions.unitConfig.After = [
-      ""
-      "remote-fs.target"
-      "nss-user-lookup.target"
-      "home.mount"
+  systemd = {
+    # Replace upstream units whose After=/Before= cannot be cleared via drop-in overrides.
+    suppressedSystemUnits = [
+      "systemd-user-sessions.service"
+      "systemd-binfmt.service"
     ];
-    # Run binfmt_misc (AppImage) setup in parallel instead of blocking sysinit.target.
-    systemd-binfmt.unitConfig.Before = [
-      ""
-      "shutdown.target"
+    packages = [bootOptSystemdUnits];
+    targets.multi-user.wants = [
+      "systemd-user-sessions.service"
+      "systemd-binfmt.service"
     ];
-    virtqemud.serviceConfig.TimeoutStopSec = "5s";
-    virtnetworkd.serviceConfig.TimeoutStopSec = "5s";
+
+    services = {
+      NetworkManager-wait-online.enable = false;
+      # Keep /boot genuinely unmounted at boot (prevents bootctl random-seed from
+      # triggering boot.automount + fsck.fat and stalling sysinit.target by ~1s;
+      # kernel CRNG is already seeded at 0s via UEFI RNG + Intel RDRAND).
+      systemd-boot-random-seed.enable = false;
+      virtqemud.serviceConfig.TimeoutStopSec = "5s";
+      virtnetworkd.serviceConfig.TimeoutStopSec = "5s";
+    };
   };
 
   # ---- Locale & Console -----------------------------------------------------
@@ -333,8 +374,7 @@ in {
       };
     };
 
-
-		hardware.openrgb.enable = true;
+    hardware.openrgb.enable = true;
 
     # Automatic process priority tuning for Steam/Wine/Proton/native games and background tasks
     # (works even for games launched without `gamemoderun`).
