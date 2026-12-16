@@ -58,6 +58,52 @@
       LABEL="atk_hub_end"
     '';
   };
+
+  # Full unit replacements for upstream systemd units whose After=/Before= dependencies
+  # cannot be cleared with empty drop-in assignments (`After=` / `Before=` in overrides.conf).
+  bootOptSystemdUnits = pkgs.runCommand "matevono-boot-opt-units" {} ''
+    mkdir -p "$out/lib/systemd/system"
+
+    # Do not block login (greetd) on network.target; NetworkManager/nftables start in parallel.
+    cat > "$out/lib/systemd/system/systemd-user-sessions.service" <<'EOF'
+    [Unit]
+    Description=Permit User Sessions
+    Documentation=man:systemd-user-sessions.service(8)
+    After=remote-fs.target nss-user-lookup.target home.mount
+
+    [Service]
+    Type=oneshot
+    RemainAfterExit=yes
+    ExecStart=${config.systemd.package}/lib/systemd/systemd-user-sessions start
+    ExecStop=${config.systemd.package}/lib/systemd/systemd-user-sessions stop
+    X-RestartIfChanged=false
+    EOF
+
+    # Register binfmt_misc (AppImage) during multi-user.target instead of blocking sysinit.target.
+    cat > "$out/lib/systemd/system/systemd-binfmt.service" <<'EOF'
+    [Unit]
+    Description=Set Up Additional Binary Formats
+    Documentation=man:systemd-binfmt.service(8) man:binfmt.d(5)
+    DefaultDependencies=no
+    Conflicts=shutdown.target
+    After=proc-sys-fs-binfmt_misc.automount proc-sys-fs-binfmt_misc.mount local-fs.target systemd-tmpfiles-setup.service
+    Before=shutdown.target
+    ConditionPathIsMountPoint=/proc/sys/fs/binfmt_misc
+    ConditionDirectoryNotEmpty=|/lib/binfmt.d
+    ConditionDirectoryNotEmpty=|/usr/lib/binfmt.d
+    ConditionDirectoryNotEmpty=|/usr/local/lib/binfmt.d
+    ConditionDirectoryNotEmpty=|/etc/binfmt.d
+    ConditionDirectoryNotEmpty=|/run/binfmt.d
+    ${lib.optionalString (config.environment.etc ? "binfmt.d/nixos.conf") "X-Restart-Triggers=${config.environment.etc."binfmt.d/nixos.conf".source}"}
+
+    [Service]
+    Type=oneshot
+    RemainAfterExit=yes
+    ExecStart=${config.systemd.package}/lib/systemd/systemd-binfmt
+    ExecStop=${config.systemd.package}/lib/systemd/systemd-binfmt --unregister
+    TimeoutSec=90s
+    EOF
+  '';
 in {
   imports = [
     # Include the results of the hardware scan.
@@ -230,21 +276,22 @@ in {
 
   # ---- Systemd & Sleep Workarounds ------------------------------------------
   systemd = {
+    # Replace upstream units whose After=/Before= cannot be cleared via drop-in overrides.
+    suppressedSystemUnits = [
+      "systemd-user-sessions.service"
+      "systemd-binfmt.service"
+    ];
+    packages = [bootOptSystemdUnits];
+    targets.multi-user.wants = [
+      "systemd-user-sessions.service"
+      "systemd-binfmt.service"
+    ];
+
     services = {
       NetworkManager-wait-online.enable = false;
-      # Do not block login screen (greetd) on network.target; NetworkManager/nftables
-      # start in parallel while the user logs in.
-      systemd-user-sessions.unitConfig.After = [
-        ""
-        "remote-fs.target"
-        "nss-user-lookup.target"
-        "home.mount"
-      ];
-      # Run binfmt_misc (AppImage) setup in parallel instead of blocking sysinit.target.
-      systemd-binfmt.unitConfig.Before = [
-        ""
-        "shutdown.target"
-      ];
+      # Keep /boot genuinely unmounted at boot (prevents bootctl random-seed from
+      # triggering boot.automount + fsck.fat and stalling sysinit.target by ~1s).
+      systemd-boot-random-seed.enable = false;
       upower.serviceConfig = {
         ProtectSystem = lib.mkForce "no";
         PrivateTmp = lib.mkForce false;
