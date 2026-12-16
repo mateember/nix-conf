@@ -5,14 +5,14 @@
     ../../modules/common.nix
     ./services.nix
     ./csumpi-backup.nix
+    ./alerts.nix
   ];
 
   nix.gc.options = "--delete-older-than 14d";
 
-  # ---- Bootloader & Kernel --------------------------------------------------
+  # ---- Bootloader, Kernel & Power -------------------------------------------
   boot = {
     initrd.systemd.tpm2.enable = false;
-    kernelModules = ["v4l2loopback"];
     kernelParams = ["amd_pstate=active"];
     kernel.sysctl = {
       "vm.page-cluster" = 0;
@@ -28,6 +28,8 @@
     };
   };
 
+  powerManagement.cpuFreqGovernor = "powersave";
+
   # ---- Networking & Firewall ------------------------------------------------
   networking = {
     hostName = "homelab";
@@ -37,15 +39,11 @@
       enable = true;
       allowPing = true;
       trustedInterfaces = [];
-      allowedTCPPorts = [443 61208 631 26000 16000 10809 3260 12049 10445];
+      allowedTCPPorts = [443 631 26000 16000 10809 3260 12049 10445];
       allowedUDPPorts = [67 68 69 4011];
       allowedTCPPortRanges = [];
-      allowedUDPPortRanges = [
-        {
-          from = 26910;
-          to = 26912;
-        }
-      ];
+      allowedUDPPortRanges = [];
+      interfaces.tailscale0.allowedTCPPorts = [61208];
     };
   };
 
@@ -107,74 +105,57 @@
   systemd.units."dev-tpmrm0.device".enable = false;
   systemd = {
     tpm2.enable = false;
-    user = {
-      timers = {
-        "rclone-sync" = {
-          wantedBy = ["timers.target"];
-          timerConfig = {
-            OnCalendar = "daily";
-            Persistent = true;
-          };
-        };
-      };
-      services = {
-        "kshare_home" = {
-          enable = true;
-          after = ["network.target"];
-          wantedBy = ["default.target"];
-          description = "Http File server";
-          serviceConfig = {
-            Type = "simple";
-            ExecStart = ''/home/mate/goserver/ghfs -l 8181 -r /home/mate --global-upload --global-mkdir --global-delete --global-archive'';
-          };
-        };
-
-        "rclone-sync" = {
-          enable = true;
-          description = "rclone Sync Gdrive to Onedrive";
-          after = ["network-online.target"];
-          wantedBy = ["network-online.target"];
-
-          serviceConfig = {
-            Type = "oneshot";
-            ExecStart = ''
-              ${pkgs.rclone}/bin/rclone sync GDrive101:/onyx BMEOffice:/onyx  -v '';
-            Environment = ["PATH=/run/wrappers/bin/:$PATH"];
-          };
-        };
-
-        "glances-manual" = {
-          description = "Glances manual";
-          enable = true;
-          after = ["multi-user.target" "network.target"];
-          serviceConfig = {
-            Type = "simple";
-            ExecStart = ''/run/current-system/sw/bin/glances --port 61208 --webserver --time 5 --disable-plugin gpu'';
-          };
-          wantedBy = ["default.target"];
-        };
-      };
-    };
 
     services = {
-      "dynadotdns" = {
+      "glances-manual" = {
+        description = "Glances web monitor";
         enable = true;
         after = ["network.target"];
-        description = "Update Dynadot DDNS for hl.kmate.org";
-        wantedBy = ["default.target"];
+        wantedBy = ["multi-user.target"];
+        serviceConfig = {
+          Type = "simple";
+          User = "mate";
+          ExecStart = "${pkgs.glances}/bin/glances --port 61208 --webserver --time 5 --disable-plugin gpu";
+          Restart = "on-failure";
+          RestartSec = "10s";
+        };
+      };
+
+      "rclone-sync" = {
+        enable = true;
+        description = "rclone Sync Gdrive to Onedrive";
+        after = ["network-online.target"];
+        wants = ["network-online.target"];
+        onFailure = ["notify-failure@%n.service"];
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = " /home/mate/randomfiles/ddclient/update.sh";
+          User = "mate";
+          Environment = ["HOME=/home/mate"];
+          ExecStart = "${pkgs.rclone}/bin/rclone sync GDrive101:/onyx BMEOffice:/onyx -v";
+        };
+      };
+
+      "dynadotdns" = {
+        enable = true;
+        description = "Update Dynadot DDNS for hl.kmate.org";
+        after = ["network-online.target"];
+        wants = ["network-online.target"];
+        onFailure = ["notify-failure@%n.service"];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "/home/mate/randomfiles/ddclient/update.sh";
         };
       };
 
       "dynadotcert" = {
         description = "Update Dynadot SSL certificate";
-        wantedBy = ["default.target"];
-        after = ["network.target"];
+        after = ["network-online.target"];
+        wants = ["network-online.target"];
+        onFailure = ["notify-failure@%n.service"];
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = "/run/current-system/sw/bin/bash /home/mate/randomfiles/scripts/certcurl.sh";
+          ExecStart = "${pkgs.bash}/bin/bash /home/mate/randomfiles/scripts/certcurl.sh";
+          ExecStartPost = "${pkgs.systemd}/bin/systemctl try-reload-or-restart nginx.service";
         };
       };
 
@@ -185,9 +166,46 @@
         script = "echo 1 > /sys/class/graphics/fb0/blank";
         wantedBy = ["multi-user.target"];
       };
+
+      "battery-charge-limit" = {
+        description = "Cap laptop battery charge at 60% for 24/7 AC operation";
+        wantedBy = ["multi-user.target"];
+        serviceConfig.Type = "oneshot";
+        script = ''
+          set -euo pipefail
+          applied=0
+          for f in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
+            if [ -w "$f" ]; then
+              echo 60 > "$f"
+              echo "battery-charge-limit: set $f to 60"
+              applied=1
+            fi
+          done
+          if [ "$applied" -eq 0 ]; then
+            for f in /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode; do
+              if [ -w "$f" ]; then
+                echo 1 > "$f"
+                echo "battery-charge-limit: enabled $f"
+                applied=1
+              fi
+            done
+          fi
+          if [ "$applied" -eq 0 ]; then
+            echo "battery-charge-limit: no supported battery threshold sysfs node found"
+          fi
+        '';
+      };
     };
 
     timers = {
+      "rclone-sync" = {
+        description = "Daily rclone sync GDrive to OneDrive";
+        wantedBy = ["timers.target"];
+        timerConfig = {
+          OnCalendar = "daily";
+          Persistent = true;
+        };
+      };
       "dynadotdns" = {
         description = "Run Dynadot DDNS updater every 5 minutes";
         wantedBy = ["timers.target"];

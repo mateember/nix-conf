@@ -1,6 +1,10 @@
 {pkgs, ...}: {
   virtualisation.docker = {
     enable = true;
+    autoPrune = {
+      enable = true;
+      dates = "weekly";
+    };
     daemon.settings = {
       log-driver = "json-file";
       log-opts = {
@@ -10,16 +14,40 @@
     };
   };
 
-  security.acme = {
-    acceptTerms = true;
-    defaults.email = "attilathetroll@gmail.com";
-  };
+  # Ensure access.log exists before fail2ban starts its file-backed Nginx jail
+  systemd.tmpfiles.rules = [
+    "f /var/log/nginx/access.log 0640 nginx nginx -"
+  ];
 
   services = {
     vscode-server.enable = true;
-    fail2ban.enable = true;
     earlyoom.enable = true;
     fstrim.enable = true;
+
+    fail2ban = {
+      enable = true;
+      bantime = "1h";
+      bantime-increment.enable = true;
+      ignoreIP = ["192.168.0.0/16" "100.64.0.0/10"];
+      jails = {
+        nginx-limit-req.settings = {
+          filter = "nginx-limit-req";
+          port = "http,https";
+          backend = "systemd";
+          journalmatch = "_SYSTEMD_UNIT=nginx.service";
+          maxretry = 10;
+          findtime = "10m";
+        };
+        nginx-botsearch.settings = {
+          filter = "nginx-botsearch";
+          port = "http,https";
+          backend = "auto";
+          logpath = "/var/log/nginx/access.log";
+          maxretry = 5;
+          findtime = "10m";
+        };
+      };
+    };
 
     # ---- CUPS Printing & Avahi AirPrint -------------------------------------
     printing = {
@@ -65,6 +93,8 @@
       commonHttpConfig = ''
         log_format bot_logs '$remote_addr - $http_user_agent - $request';
         limit_conn_zone $binary_remote_addr zone=addr:10m;
+        limit_req_zone $binary_remote_addr zone=req_limit:10m rate=20r/s;
+        limit_req_status 429;
       '';
 
       appendHttpConfig = ''
@@ -88,6 +118,12 @@
       '';
 
       virtualHosts = {
+        "_" = {
+          default = true;
+          rejectSSL = true;
+          locations."/".return = "444";
+        };
+
         "nextcloud.kmate.org" = {
           forceSSL = true;
           sslCertificateKey = "/var/ssl/privkey.key";
@@ -97,11 +133,17 @@
             proxyWebsockets = true;
             extraConfig = ''
               limit_conn addr 20;
+              limit_req zone=req_limit burst=60 nodelay;
               client_max_body_size 5G;
               proxy_buffering off;
               proxy_request_buffering off;
             '';
           };
+          extraConfig = ''
+            if ($bad_bot) { return 444; }
+
+            access_log /var/log/nginx/crawlers.log bot_logs if=$bad_bot;
+          '';
         };
 
         "hl.kmate.org" = {
@@ -113,6 +155,7 @@
             proxyWebsockets = true;
             extraConfig = ''
               limit_conn addr 20;
+              limit_req zone=req_limit burst=100 nodelay;
               proxy_buffering off;
             '';
           };
@@ -149,17 +192,16 @@
               sub_filter '/logo_' '/$app/logo_';
               sub_filter '/site.webmanifest' '/$app/site.webmanifest';
               limit_conn addr 20;
+              limit_req zone=req_limit burst=60 nodelay;
             '';
           };
 
-          locations."/" = {
-            proxyPass = "http://127.0.0.1:8888";
-            extraConfig = ''limit_conn addr 10; '';
-          };
+          locations."/".return = "444";
           locations."/films" = {
             proxyPass = "http://127.0.0.1:7777";
             extraConfig = ''
               limit_conn addr 10;
+              limit_req zone=req_limit burst=40 nodelay;
               client_max_body_size 12G;
               proxy_request_buffering off;
             '';
@@ -198,12 +240,11 @@
         "public" = {
           "path" = "/mnt/khdd";
           "browseable" = "yes";
-          "read only" = "no";
+          "read only" = "yes";
           "guest ok" = "yes";
-          "guest only" = "no";
+          "write list" = "mate";
           "create mask" = "0644";
           "directory mask" = "0755";
-          "writeable" = "yes";
         };
       };
     };

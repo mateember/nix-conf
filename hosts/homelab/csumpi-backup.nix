@@ -24,6 +24,7 @@ in {
     description = "Pull the csumpikak.hu backup into a dated snapshot";
     after = ["network-online.target"];
     wants = ["network-online.target"];
+    onFailure = ["notify-failure@%n.service"];
     path = with pkgs; [rsync openssh coreutils findutils];
     serviceConfig = {
       Type = "oneshot";

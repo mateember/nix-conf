@@ -7,7 +7,7 @@ services:
     environment:
       - PUID=1000
       - PGID=1000
-      - TZ=Etc/UTC
+      - TZ=Europe/Budapest
     ports:
       - "8384:8384"
       - "22000:22000/tcp"
@@ -16,6 +16,10 @@ services:
     volumes:
       - /home/mate/randomfiles/syncthing:/config
       - /mnt/khdd:/data
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     restart: unless-stopped
 
   openspeedtest:
@@ -24,6 +28,10 @@ services:
     ports:
       - "3000:3000"
       - "3001:3001"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
     restart: unless-stopped
 
   qbittorrent:
@@ -32,7 +40,7 @@ services:
     environment:
       - PUID=1000
       - PGID=1000
-      - TZ=Etc/UTC
+      - TZ=Europe/Budapest
       - WEBUI_PORT=8080
       - TORRENTING_PORT=6881
     ports:
@@ -43,9 +51,11 @@ services:
       - /home/mate/randomfiles/qbittorrent/appdata:/config
       - /mnt/khdd/kshare:/data/
       - /mnt/khdd/backup/torrents:/backups
+    deploy:
+      resources:
+        limits:
+          memory: 1G
     restart: unless-stopped
-
-  
 
   iventoy:
     image: szabis/iventoy:latest
@@ -59,23 +69,17 @@ services:
       - /home/mate/randomfiles/iventoy/data:/opt/iventoy/data
       - /home/mate/randomfiles/iventoy/log:/opt/iventoy/log
       - /home/mate/randomfiles/iventoy/iso:/opt/iventoy/iso
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 
-  dashy:
-    image: lissy93/dashy:latest
-    container_name: dashy
-    ports:
-      - "8888:8080"
-    volumes:
-      - /home/mate/Nix/hosts/homelab/configs/dashy_conf.yml:/app/user-data/conf.yml
-    restart: unless-stopped
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
   jellyfin:
     image: jellyfin/jellyfin
     container_name: jellyfin
     user: 1000:1000
     ports:
-    - "8096:8096"
+      - "127.0.0.1:8096:8096"
     group_add:
       - "303"
       - "26"
@@ -88,12 +92,17 @@ services:
         source: /mnt/khdd/kshare
         target: /media
       # Optional - extra fonts to be used during transcoding with subtitle burn-in
-     # - type: bind
-       # source: /path/to/fonts
-     #   target: /usr/local/share/fonts/custom
-     #   read_only: true
+      # - type: bind
+      #   source: /path/to/fonts
+      #   target: /usr/local/share/fonts/custom
+      #   read_only: true
+    tmpfs:
+      - /cache/transcodes:size=2G,uid=1000,gid=1000
+    deploy:
+      resources:
+        limits:
+          memory: 4G
     restart: 'unless-stopped'
-
 
   prowlarr:
     image: lscr.io/linuxserver/prowlarr:latest
@@ -106,6 +115,10 @@ services:
       - /home/mate/randomfiles/prowlarr:/config
     ports:
       - 9696:9696
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     restart: unless-stopped
 
   sonarr:
@@ -120,6 +133,10 @@ services:
       - /mnt/khdd/kshare:/data
     ports:
       - 8989:8989
+    deploy:
+      resources:
+        limits:
+          memory: 768M
     restart: unless-stopped
 
   radarr:
@@ -132,22 +149,23 @@ services:
     volumes:
       - /home/mate/randomfiles/radarr:/config
       # Mapping the root share so Radarr can see both Downloads and Movies
-      - /mnt/khdd/kshare:/data 
+      - /mnt/khdd/kshare:/data
     ports:
       - 7878:7878
+    deploy:
+      resources:
+        limits:
+          memory: 768M
     restart: unless-stopped
-
 
   byparr:
     image: ghcr.io/thephaseless/byparr:latest
     container_name: byparr
     restart: unless-stopped
-    ports:
-      - "8191:8191" # Match FlareSolverr's default port
+    # Reachable over the Compose network as http://byparr:8191 (no host port exposed)
     environment:
       - LOG_LEVEL=INFO
       # - PROXY_SERVER=http://user:pass@host:port # Optional: If you use a proxy
-    # Byparr can be RAM-intensive; optional limits:
     deploy:
       resources:
         limits:
@@ -162,9 +180,13 @@ services:
       - TZ=Europe/Budapest
     volumes:
       - /home/mate/randomfiles/bazarr:/config
-      - /mnt/khdd/kshare:/data 
+      - /mnt/khdd/kshare:/data
     ports:
       - 6767:6767
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     restart: unless-stopped
 
   seerr:
@@ -177,7 +199,11 @@ services:
     volumes:
       - /home/mate/randomfiles/jellyseerr:/app/config
     ports:
-      - 5055:5055
+      - "127.0.0.1:5055:5055"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     restart: unless-stopped
 
   nextcloud-aio-mastercontainer:
