@@ -122,7 +122,10 @@
       remotePlay.openFirewall = true;
     };
 
-    gamemode.enable = true;
+    gamescope = {
+      enable = true;
+      capSysNice = true;
+    };
 
     nm-applet.enable = false;
     xfconf.enable = true;
@@ -165,6 +168,7 @@
     usbutils
     acpi
     lm_sensors
+    vulkan-tools
     ddcutil
     edid-decode
     efibootmgr

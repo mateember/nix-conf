@@ -23,6 +23,9 @@
       performance)
         ${pkgs.tlp}/bin/tlp ac >/dev/null
         printf 'performance\n' > /sys/firmware/acpi/platform_profile
+        for gov in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+          [ -f "$gov" ] && printf 'performance\n' > "$gov" || true
+        done
         for epp in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
           [ -f "$epp" ] && printf 'performance\n' > "$epp" || true
         done
@@ -34,6 +37,21 @@
         exit 2
         ;;
     esac
+  '';
+
+  # Switch Lenovo platform_profile/TLP to max performance and scx_lavd to Gaming
+  # (--performance --pinned-slice-us 500) whenever GameMode starts, and restore
+  # automatic laptop power management when the game closes.
+  gamemodeStart = pkgs.writeShellScript "matevono-gamemode-start" ''
+    /run/wrappers/bin/sudo -n ${hcsTlpMode}/bin/hcs-tlp-mode performance >/dev/null 2>&1 || true
+    ${pkgs.scx-loader}/bin/scxctl switch --mode gaming >/dev/null 2>&1 || true
+    ${pkgs.libnotify}/bin/notify-send -a GameMode "GameMode active" "Max performance enabled (Performance profile, CPU, scx_lavd)" >/dev/null 2>&1 || true
+  '';
+
+  gamemodeEnd = pkgs.writeShellScript "matevono-gamemode-end" ''
+    ${pkgs.scx-loader}/bin/scxctl switch --mode auto >/dev/null 2>&1 || true
+    /run/wrappers/bin/sudo -n ${hcsTlpMode}/bin/hcs-tlp-mode auto >/dev/null 2>&1 || true
+    ${pkgs.libnotify}/bin/notify-send -a GameMode "GameMode ended" "Restored automatic TLP & scx_lavd profile" >/dev/null 2>&1 || true
   '';
 
   # WebHID / WebUSB access for ATK Hub (https://hub.atk.pro) with ATK / VXE peripherals
@@ -181,15 +199,23 @@ in {
     kernelParams = [
       "splash"
       "iommu.passthrough=1"
+      # Prevent Intel Meteor Lake split-lock throttling stutters in Proton/Windows games.
+      "split_lock_detect=off"
     ];
 
-    kernelModules = ["i2c-dev"];
+    kernelModules = ["i2c-dev" "coretemp" "ntsync"];
 
     kernel.sysctl = {
+      # ZRAM & writeback tuning
       "vm.page-cluster" = 0;
       "vm.swappiness" = 100;
       "vm.dirty_background_bytes" = 67108864; # 64 MiB
       "vm.dirty_bytes" = 268435456; # 256 MiB
+      # Gaming & low-latency desktop tuning
+      "vm.max_map_count" = 2147483642;
+      "kernel.nmi_watchdog" = 0;
+      "kernel.split_lock_mitigate" = 0;
+      "fs.file-max" = 2097152;
     };
 
     plymouth = {
@@ -381,6 +407,31 @@ in {
     };
   };
 
+  # ---- Gaming & Max-Performance Switching -----------------------------------
+  # When a game runs with GameMode (`gamemoderun`, Heroic/Steam, or native libgamemode):
+  # - Lenovo Yoga EC platform_profile switches to `performance` (max sustained TDP & fan curve)
+  # - Intel Meteor Lake governor & HWP EPP switch to `performance`
+  # - scx_lavd switches from `--autopower` Auto mode to `gaming` (--performance --pinned-slice-us 500)
+  # - Game process gets reniced (-10) and best-effort I/O priority 0
+  # Everything automatically reverts to TLP auto & scx_lavd Auto when the game closes.
+  programs.gamemode = {
+    enable = true;
+    enableRenice = true;
+    settings = {
+      general = {
+        desiredgov = "performance";
+        renice = 10;
+        ioprio = 0;
+        inhibit_screensaver = 1;
+        softrealtime = "auto";
+      };
+      custom = {
+        start = "${gamemodeStart}";
+        end = "${gamemodeEnd}";
+      };
+    };
+  };
+
   # ---- Laptop Power & System Services ---------------------------------------
   services = {
     pulseaudio.enable = false;
@@ -393,6 +444,12 @@ in {
         default_mode = "Auto";
         scheds.scx_lavd.auto_mode = ["--autopower"];
       };
+    };
+    # Automatic process priority tuning for Steam/Wine/Proton/native games and background tasks.
+    ananicy = {
+      enable = true;
+      package = pkgs.ananicy-cpp;
+      rulesProvider = pkgs.ananicy-rules-cachyos;
     };
     tlp = {
       enable = true;
@@ -427,7 +484,16 @@ in {
     };
 
     fwupd.enable = true;
-    udev.packages = [atkHubUdevRules];
+    # Storage I/O schedulers: `none` for NVMe, `mq-deadline` for SATA SSDs, `bfq` for HDDs.
+    # Plus priority-70 udev rules for ATK Hub WebHID/WebUSB peripherals.
+    udev = {
+      packages = [atkHubUdevRules];
+      extraRules = ''
+        ACTION=="add|change", KERNEL=="nvme[0-9]n[0-9]", ATTR{queue/scheduler}="none"
+        ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
+        ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+      '';
+    };
     hardware.bolt.enable = true;
     thermald.enable = true;
 
@@ -476,6 +542,38 @@ in {
 
   security = {
     rtkit.enable = true;
+
+    # High open-file and memlock limits for Proton Esync/Fsync and PipeWire audio.
+    pam.loginLimits = [
+      {
+        domain = "*";
+        type = "soft";
+        item = "nofile";
+        value = "524288";
+      }
+      {
+        domain = "*";
+        type = "hard";
+        item = "nofile";
+        value = "524288";
+      }
+      {
+        domain = "@audio";
+        type = "-";
+        item = "memlock";
+        value = "unlimited";
+      }
+    ];
+
+    # Allow GameMode (members of the `gamemode` group) to switch scx_loader modes without a prompt.
+    polkit.extraConfig = ''
+      polkit.addRule(function(action, subject) {
+        if (action.id == "org.scx.loader.manage-schedulers" &&
+            subject.isInGroup("gamemode")) {
+          return polkit.Result.YES;
+        }
+      });
+    '';
 
     sudo = {
       enable = true;
