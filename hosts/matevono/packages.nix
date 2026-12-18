@@ -238,7 +238,10 @@
     libxml2
     uv
     gfortran
-    (octaveFull.withPackages (opkgs: with opkgs; [symbolic control io signal]))
+    # Use top-level `octavePackages` (cached on cache.nixos.org) instead of
+    # `octaveFull.pkgs`, which Hydra does not build and forces compiling all
+    # packages from source.
+    (octaveFull.withPackages (_: with octavePackages; [symbolic control io signal]))
     texliveFull
     xterm
     man-pages
