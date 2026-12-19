@@ -30,9 +30,9 @@
         local pw2=""
         while true; do
           read -r -s -p "Jelszó ($label): " pw
-          echo ""
+          echo "" >&2
           read -r -s -p "Jelszó újra ($label): " pw2
-          echo ""
+          echo "" >&2
           if [[ -z "$pw" ]]; then
             echo "A jelszó nem lehet üres!" >&2
           elif [[ "$pw" != "$pw2" ]]; then
