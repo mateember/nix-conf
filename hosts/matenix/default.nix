@@ -157,6 +157,7 @@ in {
 
   # ---- Boot & Zen Kernel ----------------------------------------------------
   boot = {
+    binfmt.emulatedSystems = ["aarch64-linux"];
     # Zen kernel: 1000 Hz, full preemption (PREEMPT), built-in NTSYNC, ZEN_INTERACTIVE, and sched_ext.
     # The `eac` specialisation in modules/eac.nix overrides this with the signed CachyOS EAC kernel.
     kernelPackages = pkgs.linuxPackages_zen;
