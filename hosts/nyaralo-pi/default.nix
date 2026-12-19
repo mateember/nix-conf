@@ -130,15 +130,18 @@ in {
       generic-extlinux-compatible.enable = true;
     };
     consoleLogLevel = 3;
-    # Pi 3B+ BCM43455 + wpa_supplicant 2.11+ fix: tiltja a hibás firmware handshake offloadot (reason -52 / auth timeout)
+    # Pi 3B+ BCM43455 + Linux 6.18 / iwd fix:
+    # - 0x0002000 (BRCMF_FEAT_FWSUP): hibás firmware 4-way handshake offload tiltása
+    # - 0x0080000 (BRCMF_FEAT_SAE): hibás firmware WPA3-SAE offload tiltása
+    # - 0x2000000 (BRCMF_FEAT_SAE_EXT): hibás SAE EXTERNAL_AUTH tiltása (különben WPA2/WPA3 transition routeren status 1 / beragadt scan)
     kernelParams = [
-      "brcmfmac.feature_disable=0x82000"
+      "brcmfmac.feature_disable=0x2082000"
       "brcmfmac.roamoff=1"
     ];
     # Magyar Wi-Fi régió az 5 GHz-es csatornákhoz otthoni dry-run alatt + brcmfmac fix
     extraModprobeConfig = ''
       options cfg80211 ieee80211_regdom=HU
-      options brcmfmac feature_disable=0x82000 roamoff=1
+      options brcmfmac feature_disable=0x2082000 roamoff=1
     '';
     blacklistedKernelModules = lib.optionals disableWifi [
       "brcmfmac"
