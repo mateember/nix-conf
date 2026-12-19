@@ -176,6 +176,23 @@
         "type": "github"
       }
     },
+    "nyaralo-heating": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797680775,
+        "narHash": "sha256-SrSSOoi6w6KBVb9xznFgAkSn28lsSgYXSCaBmJaKncc=",
+        "path": "/home/mate/Projects/nyaralo-okosotthon",
+        "type": "path"
+      },
+      "original": {
+        "path": "/home/mate/Projects/nyaralo-okosotthon",
+        "type": "path"
+      }
+    },
     "root": {
       "inputs": {
         "helium": "helium",
@@ -183,6 +200,7 @@
         "nix-cachyos-kernel": "nix-cachyos-kernel",
         "nixpkgs": "nixpkgs",
         "nixpkgs-unstable": "nixpkgs-unstable",
+        "nyaralo-heating": "nyaralo-heating",
         "t3code": "t3code",
         "vscode-server": "vscode-server"
       }

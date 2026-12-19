@@ -1,0 +1,221 @@
+{
+  lib,
+  pkgs,
+  ...
+}: let
+  # Állítsd `true`-ra, miután a nyaralóban stabilan Etherneten (`eth0`) megy a Pi,
+  # hogy a beépített 2,4 GHz Wi-Fi rádió ne zavarja a Zigbee dongle-t!
+  disableWifi = false;
+
+  nyaraloInitSecrets = pkgs.writeShellApplication {
+    name = "nyaralo-init-secrets";
+    runtimeInputs = [pkgs.coreutils pkgs.python3];
+    text = ''
+      set -euo pipefail
+
+      if [[ "$(id -u)" -ne 0 ]]; then
+        echo "Futtasd rootként: sudo nyaralo-init-secrets" >&2
+        exit 1
+      fi
+
+      SECRET_DIR="/etc/nyaralo-secrets"
+      mkdir -p "$SECRET_DIR"
+      chmod 700 "$SECRET_DIR"
+
+      echo "=== Nyaraló Pi MQTT és Zigbee titkok inicializálása ($SECRET_DIR) ==="
+
+      ask_password() {
+        local label="$1"
+        local pw=""
+        local pw2=""
+        while true; do
+          read -r -s -p "Jelszó ($label): " pw
+          echo ""
+          read -r -s -p "Jelszó újra ($label): " pw2
+          echo ""
+          if [[ -z "$pw" ]]; then
+            echo "A jelszó nem lehet üres!" >&2
+          elif [[ "$pw" != "$pw2" ]]; then
+            echo "A két jelszó nem egyezik, próbáld újra!" >&2
+          else
+            printf '%s' "$pw"
+            return 0
+          fi
+        done
+      }
+
+      PW_Z2M="$(ask_password "nyaralo_z2m")"
+      PW_CTRL="$(ask_password "nyaralo_controller")"
+      PW_BOILER="$(ask_password "nyaralo_boiler")"
+      PW_BRIDGE="$(ask_password "nyaralo_bridge")"
+
+      printf '%s\n' "$PW_Z2M" > "$SECRET_DIR/mqtt-z2m"
+      printf '%s\n' "$PW_CTRL" > "$SECRET_DIR/mqtt-controller"
+      printf '%s\n' "$PW_BOILER" > "$SECRET_DIR/mqtt-boiler"
+      printf '%s\n' "$PW_BRIDGE" > "$SECRET_DIR/mqtt-bridge"
+
+      # Meglévő Zigbee network_key megőrzése (hogy újrafuttatás se törölje a párosításokat!)
+      EXISTING_KEY=""
+      if [[ -f "$SECRET_DIR/z2m.env" ]]; then
+        EXISTING_KEY="$(grep -E '^ZIGBEE2MQTT_CONFIG_ADVANCED_NETWORK_KEY=' "$SECRET_DIR/z2m.env" | cut -d= -f2- || true)"
+      fi
+      if [[ -z "$EXISTING_KEY" ]]; then
+        EXISTING_KEY="$(python3 -c 'import secrets, json; print(json.dumps([secrets.randbelow(256) for _ in range(16)]))')"
+        echo "Új 16 bájtos Zigbee network_key generálva."
+      else
+        echo "Meglévő Zigbee network_key megtartva."
+      fi
+
+      cat > "$SECRET_DIR/z2m.env" <<EOF
+      ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD=$PW_Z2M
+      ZIGBEE2MQTT_CONFIG_ADVANCED_NETWORK_KEY=$EXISTING_KEY
+      EOF
+
+      cat > "$SECRET_DIR/heating-controller.env" <<EOF
+      MQTT_PASSWORD=$PW_CTRL
+      EOF
+
+      chmod 600 "$SECRET_DIR"/*
+      chown root:root "$SECRET_DIR"/*
+
+      echo ""
+      echo "Titkok elmentve ide: $SECRET_DIR"
+      echo "Szolgáltatások indítása..."
+      systemctl restart mosquitto.service
+      systemctl restart zigbee2mqtt.service
+      systemctl restart nyaralo-heating.service
+      systemctl --no-pager status mosquitto.service zigbee2mqtt.service nyaralo-heating.service || true
+    '';
+  };
+in {
+  imports = [
+    ./services.nix
+  ];
+
+  # ---- Nix & SD-kártya kímélés (Pi 3B+ 1 GB RAM) ----------------------------
+  nix = {
+    settings = {
+      experimental-features = ["nix-command" "flakes"];
+      allowed-users = ["mate"];
+      auto-optimise-store = false; # SD-kártya és RAM kímélés (távolról deployolunk)
+    };
+    gc = {
+      automatic = true;
+      dates = "weekly";
+      options = "--delete-older-than 7d";
+    };
+  };
+
+  nixpkgs.config.allowUnfree = true;
+
+  # RAM-alapú swap + OOM védelem az 1 GB RAM-os Pi 3B+-hoz
+  zramSwap = {
+    enable = true;
+    memoryPercent = 50;
+  };
+  services.earlyoom.enable = true;
+
+  # Naplózás kizárólag RAM-ba (microSD kímélése)
+  services.journald.settings.Journal = {
+    Storage = "volatile";
+    RuntimeMaxUse = "32M";
+  };
+
+  # ---- Bootloader, Kernel & Pi 3B+ hardver ----------------------------------
+  boot = {
+    loader = {
+      grub.enable = false;
+      generic-extlinux-compatible.enable = true;
+    };
+    consoleLogLevel = 3;
+    # Magyar Wi-Fi régió az 5 GHz-es csatornákhoz otthoni dry-run alatt
+    extraModprobeConfig = ''
+      options cfg80211 ieee80211_regdom=HU
+    '';
+    blacklistedKernelModules = lib.optionals disableWifi [
+      "brcmfmac"
+      "brcmutil"
+    ];
+  };
+
+  hardware.enableRedistributableFirmware = true;
+
+  fileSystems."/" = lib.mkDefault {
+    device = "/dev/disk/by-label/NIXOS_SD";
+    fsType = "ext4";
+    options = ["noatime"];
+  };
+
+  # ---- Hálózat, mDNS (`nyaralo-pi.local`), SSH, Tailscale -------------------
+  networking = {
+    hostName = "nyaralo-pi";
+    networkmanager.enable = true;
+
+    firewall = {
+      enable = true;
+      allowPing = true;
+      # 22: SSH, 1883: helyi MQTT (ESP32 + otthoni Mosquitto Bridge), 8080: Z2M UI, 8099: vész-Web UI
+      allowedTCPPorts = [22 1883 8080 8099];
+    };
+  };
+
+  services = {
+    openssh = {
+      enable = true;
+      settings = {
+        PermitRootLogin = "no";
+        PasswordAuthentication = true;
+      };
+    };
+
+    avahi = {
+      enable = true;
+      nssmdns4 = true;
+      openFirewall = true;
+      settings.publish = {
+        disable-publishing = false;
+        publish-addresses = true;
+        publish-domain = true;
+      };
+    };
+
+    tailscale = {
+      enable = true;
+      openFirewall = true;
+    };
+  };
+
+  # ---- Időzóna, lokalizáció, felhasználó ------------------------------------
+  time.timeZone = "Europe/Budapest";
+  i18n.defaultLocale = "en_US.UTF-8";
+  console.keyMap = "hu";
+
+  users = {
+    groups.mate = {
+      name = "mate";
+      gid = 1000;
+    };
+    users.mate = {
+      isNormalUser = true;
+      description = "Máté Tamás Kiss";
+      group = "mate";
+      extraGroups = ["wheel" "networkmanager" "dialout"];
+      # Első belépéshez alapértelmezett jelszó (első SSH belépés után változtasd meg `passwd`-del!)
+      initialPassword = "changeme";
+    };
+  };
+
+  security.sudo.wheelNeedsPassword = true;
+
+  environment.systemPackages = with pkgs; [
+    vim
+    git
+    htop
+    usbutils
+    iw
+    mosquitto # `mosquitto_sub` / `mosquitto_pub` helyi diagnosztikához
+    nyaraloInitSecrets
+  ];
+
+  system.stateVersion = "26.11";
+}

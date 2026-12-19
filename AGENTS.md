@@ -2,11 +2,12 @@
 
 ## Repository Overview
 
-This repository is a multi-host NixOS flake ([flake.nix](flake.nix)) managing three `x86_64-linux` hosts:
+This repository is a multi-host NixOS flake ([flake.nix](flake.nix)) managing three `x86_64-linux` hosts and one `aarch64-linux` Raspberry Pi 3B+ host:
 
 - `matevono` (`hosts/matevono/`) — Lenovo Yoga 14IMH9 laptop running `nixos-unstable`, Hyprland (UWSM) + Quickshell, COSMIC desktop/greeter, and Home Manager.
 - `matenix` (`hosts/matenix/`) — Desktop gaming/workstation PC (Intel i5-12400F + AMD RX 6600) running `nixos-unstable`, Zen kernel, LACT, GameMode/`scx_lavd`/`ananicy-cpp`, Hyprland (UWSM) + Quickshell, COSMIC, EAC, and Home Manager.
 - `homelab` (`hosts/homelab/`) — Home server running `nixos-26.11`, Nginx reverse proxy, CUPS/Avahi, Samba, Docker Compose services, and automated off-site backups.
+- `nyaralo-pi` (`hosts/nyaralo-pi/`, plus `nyaralo-pi-sd` SD image target) — Raspberry Pi 3B+ (`aarch64-linux`) running `nixos-26.11`, native Mosquitto, Zigbee2MQTT (`2.14.4`), Avahi mDNS (`nyaralo-pi.local`), Tailscale, and `nyaralo-heating` (from `~/Projects/nyaralo-okosotthon`).
 - `modules/common.nix` — Shared NixOS configuration imported by all hosts.
 - `modules/eac.nix` — Shared Easy Anti-Cheat (Linux v2) specialisation imported by desktop hosts.
 - `docs/` — Project documentation describing what each host and module does.

@@ -1,6 +1,6 @@
 # NixOS Flake Documentation
 
-This repository contains the NixOS flake configuration for `matevono` (laptop), `matenix` (desktop PC), and `homelab` (home server).
+This repository contains the NixOS flake configuration for `matevono` (laptop), `matenix` (desktop PC), `homelab` (home server), and `nyaralo-pi` (Raspberry Pi 3B+ smart heating hub).
 
 ## Structure
 
@@ -13,14 +13,16 @@ This repository contains the NixOS flake configuration for `matevono` (laptop), 
 │   ├── common.md              # Shared module (modules/common.nix)
 │   ├── matevono.md            # Laptop host (hosts/matevono/)
 │   ├── matenix.md             # Desktop gaming host (hosts/matenix/)
-│   └── homelab.md             # Server host (hosts/homelab/)
+│   ├── homelab.md             # Server host (hosts/homelab/)
+│   └── nyaralo-pi.md          # Vacation home Pi 3B+ host (hosts/nyaralo-pi/)
 ├── modules/
 │   ├── common.nix             # Shared system settings, nix-ld, Tailscale, CLI tools
 │   └── eac.nix                # Shared Easy Anti-Cheat (Linux v2) specialisation
 └── hosts/
     ├── matevono/              # Laptop configuration + Home Manager
     ├── matenix/               # Desktop PC configuration + Home Manager
-    └── homelab/               # Server configuration, services, backups, Docker configs
+    ├── homelab/               # Server configuration, services, backups, Docker configs
+    └── nyaralo-pi/            # Raspberry Pi 3B+ (aarch64-linux) local-first smart heating hub
 ```
 
 ## Flake Inputs & Hosts
@@ -36,12 +38,14 @@ Defined in `flake.nix` for `x86_64-linux`:
 | `t3code` | `rodeyseijkens/t3code-nix` | T3 Code nightly package for desktop hosts |
 | `helium` | `amaanq/helium-flake` | Helium browser (`helium-widevine`) user package for desktop hosts |
 | `nix-cachyos-kernel` | `xddxdd/nix-cachyos-kernel` | Prebuilt CachyOS-signed EAC kernel & `epic-eac` module for `matevono` and `matenix` |
+| `nyaralo-heating` | `path:/home/mate/Projects/nyaralo-okosotthon` | Local-first Python heating controller package and NixOS module for `nyaralo-pi` |
 
 ### `nixosConfigurations`
 
 - **`matevono`**: Built with `nixpkgs-unstable`, imports `hosts/matevono/`, `modules/eac.nix`, and `home-manager` (`hosts/matevono/home.nix`). See [matevono.md](matevono.md).
 - **`matenix`**: Built with `nixpkgs-unstable`, imports `hosts/matenix/`, `modules/eac.nix`, and `home-manager` (`hosts/matenix/home.nix`). See [matenix.md](matenix.md).
 - **`homelab`**: Built with `nixpkgs` (26.11), imports `vscode-server` and `hosts/homelab/`. See [homelab.md](homelab.md).
+- **`nyaralo-pi` / `nyaralo-pi-sd`**: Built with `nixpkgs` (26.11) for `aarch64-linux`, imports `nyaralo-heating.nixosModules.nyaralo-heating` and `hosts/nyaralo-pi/` (plus `sd-image-aarch64.nix` for `nyaralo-pi-sd`). See [nyaralo-pi.md](nyaralo-pi.md).
 
 ## Common Commands
 
