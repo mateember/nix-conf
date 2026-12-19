@@ -58,8 +58,7 @@
         # A jelszó az `/etc/nyaralo-secrets/z2m.env` fájlból érkezik (`ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD`)
       };
       serial = {
-        # Amint bedugtad a Sonoff Dongle Light LMG21-et, érdemes fix `/dev/serial/by-id/...` útvonalra cserélni
-        port = "/dev/ttyACM0";
+        port = "/dev/serial/by-id/usb-SONOFF_SONOFF_Dongle_Lite_MG21_a8931777e2a2ef118303946661ce3355-if00-port0";
         adapter = "ember";
       };
       advanced = {
@@ -86,6 +85,7 @@
     serviceConfig = {
       EnvironmentFile = "/etc/nyaralo-secrets/z2m.env";
       SupplementaryGroups = ["dialout"];
+      DeviceAllow = ["/dev/ttyUSB0 rw"];
     };
   };
 
