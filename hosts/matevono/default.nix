@@ -193,6 +193,7 @@ in {
 
   # ---- Boot & Kernel --------------------------------------------------------
   boot = {
+    binfmt.emulatedSystems = ["aarch64-linux"];
     kernelPackages = pkgs.linuxPackages_latest;
     extraModulePackages = with config.boot.kernelPackages; [xone v4l2loopback xpadneo acpi_call];
     initrd.kernelModules = ["i915"];
