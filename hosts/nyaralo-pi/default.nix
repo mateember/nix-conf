@@ -98,6 +98,7 @@ in {
     settings = {
       experimental-features = ["nix-command" "flakes"];
       allowed-users = ["mate"];
+      trusted-users = ["root" "mate"];
       auto-optimise-store = false; # SD-kártya és RAM kímélés (távolról deployolunk)
     };
     gc = {
