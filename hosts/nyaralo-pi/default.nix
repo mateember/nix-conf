@@ -89,6 +89,7 @@
   };
 in {
   imports = [
+    ./heating.nix
     ./services.nix
   ];
 

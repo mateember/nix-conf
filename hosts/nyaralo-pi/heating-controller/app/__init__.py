@@ -1,0 +1,1 @@
+"""Nyaraló fűtésvezérlő csomag."""

@@ -23,10 +23,6 @@
       url = "github:xddxdd/nix-cachyos-kernel";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
-    nyaralo-heating = {
-      url = "path:/home/mate/Projects/nyaralo-okosotthon";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
   outputs = {
@@ -37,7 +33,6 @@
     t3code,
     helium,
     nix-cachyos-kernel,
-    nyaralo-heating,
     ...
   }: let
     system = "x86_64-linux";
@@ -102,7 +97,6 @@
       nyaralo-pi = lib.nixosSystem {
         system = "aarch64-linux";
         modules = [
-          nyaralo-heating.nixosModules.nyaralo-heating
           ./hosts/nyaralo-pi
         ];
       };
@@ -111,7 +105,6 @@
         system = "aarch64-linux";
         modules = [
           "${nixpkgs}/nixos/modules/installer/sd-card/sd-image-aarch64.nix"
-          nyaralo-heating.nixosModules.nyaralo-heating
           ./hosts/nyaralo-pi
           {
             sdImage.compressImage = true;

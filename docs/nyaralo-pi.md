@@ -12,7 +12,7 @@ Raspberry Pi 3B+ (`aarch64-linux`, 1 GB RAM) running `nixos-26.11` (stable) as t
   - `systemd-journald` configured to `Storage=volatile` (`RuntimeMaxUse=32M`).
   - Weekly `nix.gc` (`--delete-older-than 7d`) and `auto-optimise-store = false`.
 - **Wireless / Migration Toggle:**
-  - `hardware.enableRedistributableFirmware = true` and `cfg80211.ieee80211_regdom=HU` for 5 GHz Wi-Fi during home dry-run.
+  - `hardware.enableRedistributableFirmware = true`, `cfg80211.ieee80211_regdom=HU`, `iwd` NetworkManager Wi-Fi backend, `scanRandMacAddress = false`, `powersave = false`, and `brcmfmac.feature_disable=0x82000 roamoff=1` for stable 5 GHz Wi-Fi on Pi 3B+ during home dry-run.
   - Set `disableWifi = true` in `hosts/nyaralo-pi/default.nix` once moved to Ethernet at the vacation home to blacklist `brcmfmac`/`brcmutil` and avoid 2.4 GHz Zigbee interference.
 - **Networking & Remote Access:**
   - Hostname `nyaralo-pi`, NetworkManager, OpenSSH, Tailscale, and Avahi mDNS (`nyaralo-pi.local` for the ESP32 OpenTherm controller).
@@ -27,7 +27,7 @@ All services run natively under `systemd` (no Docker daemon overhead on the 1 GB
 
 1. **`services.mosquitto`**: Local authenticated MQTT broker on `0.0.0.0:1883` with 4 accounts (`nyaralo_z2m`, `nyaralo_controller`, `nyaralo_boiler`, `nyaralo_bridge`) and SD-friendly `autosave_interval = 1800`.
 2. **`services.zigbee2mqtt`**: Native `nixos-26.11` package (`2.14.4`), `adapter: ember`, fixed Zigbee **channel 25**, `base_topic: nyaralo_z2m`, Home Assistant MQTT discovery enabled, console-only logging (`warning`), web UI on `:8080`.
-3. **`services.nyaralo-heating`**: Imported from `nyaralo-heating` (`~/Projects/nyaralo-okosotthon`), runs the local-first Python heating controller and built-in Hungarian emergency Web UI on `:8099` (exposed remotely via `tailscale serve`).
+3. **`services.nyaralo-heating`**: Self-contained module in `hosts/nyaralo-pi/heating.nix` packaging `hosts/nyaralo-pi/heating-controller/`, runs the local-first Python heating controller and built-in Hungarian emergency Web UI on `:8099` (exposed remotely via `tailscale serve`).
 
 ## Building & Deploying (Always from a Dev Machine!)
 

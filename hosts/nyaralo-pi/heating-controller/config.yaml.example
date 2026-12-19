@@ -1,0 +1,60 @@
+# Python fűtésvezérlő konfigurációs sablon – Nyaraló Pi 3B+
+# Másold át `pi/heating-controller/config.yaml` névre, és később itt pontosítsd a szobaneveket!
+
+mqtt:
+  z2m_base_topic: nyaralo_z2m
+  boiler_topic_prefix: nyaralo_boiler
+  heating_topic_prefix: nyaralo_heating
+  discovery_prefix: homeassistant
+
+heating:
+  frost_temp: 7.0
+  default_active_temp: 21.0
+  min_target_temp: 5.0
+  max_target_temp: 28.0
+  flow_temp_min: 35.0
+  flow_temp_max: 60.0
+  # Hiszterézis (szoba célhőfok - mért hőfok)
+  hysteresis_on: 0.3
+  hysteresis_off: -0.1
+  # TRV szelepnyitás / pi_heating_demand küszöbök (%)
+  valve_demand_on: 15
+  valve_demand_off: 5
+  # Anti-short-cycling (kondenzációs kazán kímélése)
+  min_on_seconds: 480
+  min_off_seconds: 300
+  # Heartbeat küldési gyakoriság az ESP32 watchdoghoz (mp)
+  heartbeat_interval_seconds: 60
+  # HMV (használati melegvíz) viselkedés Fagyvédelem módban
+  dhw_in_frost_mode: false
+  # Mennyi idő után tekintjük elavultnak egy TRV mérését (mp)
+  trv_stale_seconds: 7200
+
+rooms:
+  # Földszint (3 db okos TRV – a `device` mező egyezzen a Z2M friendly_name-mel!)
+  - device: trv_fsz_1
+    name: "Nappali (fsz. 1)"
+    zone: ground
+    default_temp: 21.5
+  - device: trv_fsz_2
+    name: "Földszint szoba 2"
+    zone: ground
+    default_temp: 20.5
+  - device: trv_fsz_3
+    name: "Földszint szoba 3"
+    zone: ground
+    default_temp: 20.0
+
+  # Emelet (3 db okos TRV)
+  - device: trv_em_1
+    name: "Emelet szoba 1"
+    zone: upstairs
+    default_temp: 20.0
+  - device: trv_em_2
+    name: "Emelet szoba 2"
+    zone: upstairs
+    default_temp: 20.0
+  - device: trv_em_3
+    name: "Emelet szoba 3"
+    zone: upstairs
+    default_temp: 19.5

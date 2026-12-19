@@ -38,14 +38,13 @@ Defined in `flake.nix` for `x86_64-linux`:
 | `t3code` | `rodeyseijkens/t3code-nix` | T3 Code nightly package for desktop hosts |
 | `helium` | `amaanq/helium-flake` | Helium browser (`helium-widevine`) user package for desktop hosts |
 | `nix-cachyos-kernel` | `xddxdd/nix-cachyos-kernel` | Prebuilt CachyOS-signed EAC kernel & `epic-eac` module for `matevono` and `matenix` |
-| `nyaralo-heating` | `path:/home/mate/Projects/nyaralo-okosotthon` | Local-first Python heating controller package and NixOS module for `nyaralo-pi` |
 
 ### `nixosConfigurations`
 
 - **`matevono`**: Built with `nixpkgs-unstable`, imports `hosts/matevono/`, `modules/eac.nix`, and `home-manager` (`hosts/matevono/home.nix`). See [matevono.md](matevono.md).
 - **`matenix`**: Built with `nixpkgs-unstable`, imports `hosts/matenix/`, `modules/eac.nix`, and `home-manager` (`hosts/matenix/home.nix`). See [matenix.md](matenix.md).
 - **`homelab`**: Built with `nixpkgs` (26.11), imports `vscode-server` and `hosts/homelab/`. See [homelab.md](homelab.md).
-- **`nyaralo-pi` / `nyaralo-pi-sd`**: Built with `nixpkgs` (26.11) for `aarch64-linux`, imports `nyaralo-heating.nixosModules.nyaralo-heating` and `hosts/nyaralo-pi/` (plus `sd-image-aarch64.nix` for `nyaralo-pi-sd`). See [nyaralo-pi.md](nyaralo-pi.md).
+- **`nyaralo-pi` / `nyaralo-pi-sd`**: Built with `nixpkgs` (26.11) for `aarch64-linux`, imports `hosts/nyaralo-pi/` (including self-contained `heating.nix` + `heating-controller/`, plus `sd-image-aarch64.nix` for `nyaralo-pi-sd`). See [nyaralo-pi.md](nyaralo-pi.md).
 
 ## Common Commands
 
