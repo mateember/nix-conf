@@ -128,9 +128,15 @@ in {
       generic-extlinux-compatible.enable = true;
     };
     consoleLogLevel = 3;
-    # Magyar Wi-Fi régió az 5 GHz-es csatornákhoz otthoni dry-run alatt
+    # Pi 3B+ BCM43455 + wpa_supplicant 2.11+ fix: tiltja a hibás firmware handshake offloadot (reason -52 / auth timeout)
+    kernelParams = [
+      "brcmfmac.feature_disable=0x82000"
+      "brcmfmac.roamoff=1"
+    ];
+    # Magyar Wi-Fi régió az 5 GHz-es csatornákhoz otthoni dry-run alatt + brcmfmac fix
     extraModprobeConfig = ''
       options cfg80211 ieee80211_regdom=HU
+      options brcmfmac feature_disable=0x82000 roamoff=1
     '';
     blacklistedKernelModules = lib.optionals disableWifi [
       "brcmfmac"
@@ -149,7 +155,14 @@ in {
   # ---- Hálózat, mDNS (`nyaralo-pi.local`), SSH, Tailscale -------------------
   networking = {
     hostName = "nyaralo-pi";
-    networkmanager.enable = true;
+    networkmanager = {
+      enable = true;
+      wifi = {
+        backend = "iwd";
+        scanRandMacAddress = false;
+        powersave = false;
+      };
+    };
 
     firewall = {
       enable = true;
