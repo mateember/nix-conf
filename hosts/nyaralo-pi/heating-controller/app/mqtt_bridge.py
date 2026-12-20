@@ -148,9 +148,17 @@ class HeatingMqttService:
 
     def apply_mode_switch(self, slug: str, turn_on: bool) -> None:
         with self.lock:
+            previous_mode = self.engine.state.mode
             trv_commands = self.engine.handle_mode_switch_command(slug, turn_on)
             self.store.save(self.engine.state)
             self._publish_trv_commands(trv_commands)
+
+            # HomeKit visszaugrás biztosítása: ha a Fagyvédelem kapcsolót OFF-ra nyomják,
+            # rövid OFF -> ON átmenetet publikálunk, hogy a HA és a HomeKit UI biztosan visszaugorjon ON-ra.
+            if not turn_on and slug == HeatingMode.FROST.slug and previous_mode == HeatingMode.FROST and self.connected:
+                ht = self.config.mqtt.heating_topic_prefix
+                self.client.publish(f"{ht}/mode_switch/{slug}/state", "OFF", qos=1, retain=False)
+
             self._publish_controller_state()
             self.tick(force_publish=True)
 
@@ -261,8 +269,11 @@ class HeatingMqttService:
         data = json.loads(payload_str)
         if not isinstance(data, dict):
             return
-        if self.engine.update_trv_from_z2m(subtopic, data):
+        result = self.engine.update_trv_from_z2m(subtopic, data)
+        if result.state_changed:
             self.store.save(self.engine.state)
+        if result.corrective_commands:
+            self._publish_trv_commands(result.corrective_commands)
         self.tick()
 
     def _handle_boiler_message(self, subtopic: str, payload_str: str) -> None:
@@ -305,7 +316,8 @@ class HeatingMqttService:
             elif name == "rel_mod_level":
                 b.rel_mod_level = fval
             elif name == "backup_temp":
-                b.backup_temp = fval
+                self.engine.update_backup_temp(fval, now=now)
+                self.tick()
             elif name == "wifi_signal":
                 b.wifi_signal = fval
 
@@ -314,7 +326,8 @@ class HeatingMqttService:
             return
         z2m = self.config.mqtt.z2m_base_topic
         for device, temp in trv_commands.items():
-            payload = json.dumps({"current_heating_setpoint": round(temp, 1)})
+            # Sonoff TRV-k (TRVZB, TRV-ZBT / Gen2) Z2M-ben `occupied_heating_setpoint` kulcsot fogadnak
+            payload = json.dumps({"occupied_heating_setpoint": round(temp, 1)})
             self.client.publish(f"{z2m}/{device}/set", payload, qos=1, retain=False)
 
     def _publish_controller_state(self) -> None:

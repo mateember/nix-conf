@@ -32,6 +32,10 @@ def make_config() -> ControllerConfig:
             min_on_seconds=480,
             min_off_seconds=300,
             dhw_in_frost_mode=False,
+            backup_frost_on_temp=6.5,
+            backup_frost_off_temp=8.0,
+            backup_frost_flow_temp=40.0,
+            backup_temp_stale_seconds=300,
         ),
         rooms=(
             RoomConfig("trv_fsz_1", "Nappali", Zone.GROUND, 21.5),
@@ -53,9 +57,11 @@ def test_config_example_loads_cleanly() -> None:
     assert cfg.heating.frost_temp == 7.0
     assert cfg.heating.flow_temp_min == 35.0
     assert cfg.heating.flow_temp_max == 60.0
+    assert cfg.heating.backup_frost_on_temp == 6.5
+    assert cfg.heating.backup_frost_off_temp == 8.0
 
 
-def test_mode_switching_remembers_and_restores_setpoints() -> None:
+def test_mode_switching_remembers_and_restores_occupied_heating_setpoint() -> None:
     engine = HeatingEngine(make_config())
 
     # Teljes ház aktiválása -> minden szoba megkapja a default célhőfokát
@@ -63,15 +69,16 @@ def test_mode_switching_remembers_and_restores_setpoints() -> None:
     assert cmds["trv_fsz_1"] == 21.5
     assert cmds["trv_em_1"] == 20.0
 
-    # Felhasználó kézzel átállítja a nappalit 22.5-re és Háló 1-et 18.5-re (Z2M visszajelzés)
-    changed_1 = engine.update_trv_from_z2m(
-        "trv_fsz_1", {"local_temperature": 20.0, "current_heating_setpoint": 22.5}, now=110.0
+    # Felhasználó kézzel átállítja a nappalit 22.5-re és Háló 1-et 18.5-re (Sonoff Z2M: occupied_heating_setpoint)
+    res_1 = engine.update_trv_from_z2m(
+        "trv_fsz_1", {"local_temperature": 20.0, "occupied_heating_setpoint": 22.5}, now=110.0
     )
-    changed_2 = engine.update_trv_from_z2m(
-        "trv_em_1", {"local_temperature": 18.0, "current_heating_setpoint": 18.5}, now=110.0
+    res_2 = engine.update_trv_from_z2m(
+        "trv_em_1", {"local_temperature": 18.0, "occupied_heating_setpoint": 18.5}, now=110.0
     )
-    assert changed_1 is True
-    assert changed_2 is True
+    assert res_1.state_changed is True
+    assert res_2.state_changed is True
+    assert res_1.corrective_commands == {}
 
     # Átváltás "Csak földszint"-re -> emelet 7.0 °C, földszint marad 22.5 / 20.5 / 22.0
     cmds = engine.set_mode(HeatingMode.GROUND_ONLY, now=120.0)
@@ -85,9 +92,10 @@ def test_mode_switching_remembers_and_restores_setpoints() -> None:
     assert all(temp == 7.0 for temp in cmds.values())
 
     # Ha a Z2M visszhangozza a 7.0 °C-ot fagyvédelemben, nem írhatja felül a megjegyzett 22.5-öt
-    engine.update_trv_from_z2m(
-        "trv_fsz_1", {"local_temperature": 15.0, "current_heating_setpoint": 7.0}, now=135.0
+    res_echo = engine.update_trv_from_z2m(
+        "trv_fsz_1", {"local_temperature": 15.0, "occupied_heating_setpoint": 7.0}, now=135.0
     )
+    assert res_echo.state_changed is False
     assert engine.state.remembered_setpoints["trv_fsz_1"] == 22.5
     assert engine.state.remembered_setpoints["trv_em_1"] == 18.5
 
@@ -95,6 +103,199 @@ def test_mode_switching_remembers_and_restores_setpoints() -> None:
     cmds = engine.set_mode(HeatingMode.FULL_HOUSE, now=140.0)
     assert cmds["trv_fsz_1"] == 22.5
     assert cmds["trv_em_1"] == 18.5
+
+
+def test_rapid_back_and_forth_mode_switch_ignores_late_frost_echo_and_resends_active() -> None:
+    """Gyors Teljes ház -> Fagyvédelem -> Teljes ház váltásnál a késői 7 °C ne írja felül a 22 °C-ot."""
+    engine = HeatingEngine(make_config())
+    engine.set_mode(HeatingMode.FULL_HOUSE, now=100.0)
+    engine.update_trv_from_z2m(
+        "trv_fsz_1", {"local_temperature": 20.0, "occupied_heating_setpoint": 22.0}, now=105.0
+    )
+    assert engine.state.remembered_setpoints["trv_fsz_1"] == 22.0
+
+    # Gyors oda-vissza váltás 5 mp-en belül
+    engine.set_mode(HeatingMode.FROST, now=110.0)
+    engine.set_mode(HeatingMode.FULL_HOUSE, now=115.0)
+
+    # Késve beérkezik a 7.0 °C-os visszhang a TRV-ről
+    res = engine.update_trv_from_z2m(
+        "trv_fsz_1", {"local_temperature": 20.0, "occupied_heating_setpoint": 7.0}, now=118.0
+    )
+    assert res.state_changed is False
+    assert engine.state.remembered_setpoints["trv_fsz_1"] == 22.0
+    assert engine.trvs["trv_fsz_1"].target_temp == 22.0
+    # És biztonsági okból újraküldi a 22.0 °C-os visszaállító parancsot!
+    assert res.corrective_commands == {"trv_fsz_1": 22.0}
+
+
+def test_frost_mode_strictly_enforces_7c_against_manual_override() -> None:
+    """Fagyvédelem módban a kézzel 22 °C-ra tekert TRV-t azonnal visszatolja 7 °C-ra, és nem fűt rá."""
+    engine = HeatingEngine(make_config())
+    engine.set_mode(HeatingMode.FROST, now=100.0)
+    # Visszaigazolja a 7 °C-ot (pending törlődik)
+    engine.update_trv_from_z2m(
+        "trv_fsz_1", {"local_temperature": 15.0, "occupied_heating_setpoint": 7.0}, now=105.0
+    )
+
+    # Valaki kézzel 22 °C-ra tekeri a nappali TRV-t Fagyvédelemben
+    res = engine.update_trv_from_z2m(
+        "trv_fsz_1",
+        {"local_temperature": 15.0, "occupied_heating_setpoint": 22.0, "running_state": "heat"},
+        now=120.0,
+    )
+    assert res.corrective_commands == {"trv_fsz_1": 7.0}
+    assert engine.trvs["trv_fsz_1"].target_temp == 7.0
+    assert engine.trvs["trv_fsz_1"].manual_override is False
+    assert engine.state.remembered_setpoints["trv_fsz_1"] == 21.5  # eredeti memória sértetlen
+
+    # A kazán sem indulhat el 15 °C-os szobánál Fagyvédelemben
+    assert engine.evaluate_boiler(now=120.0).ch_enable is False
+
+    # Web UI-ból sem engedi eltekerni Fagyvédelemben
+    cmds = engine.set_room_target("trv_fsz_1", 23.0, now=130.0)
+    assert cmds == {"trv_fsz_1": 7.0}
+
+
+def test_ground_only_allows_upstairs_manual_override_with_flag() -> None:
+    """Csak földszint módban az emelet kézi felülbírálása engedett, jelölve van, és fűt is rá."""
+    engine = HeatingEngine(make_config())
+    engine.set_mode(HeatingMode.GROUND_ONLY, now=100.0)
+    # Emeleti TRV visszaigazolja a 7 °C-ot
+    engine.update_trv_from_z2m(
+        "trv_em_1",
+        {"local_temperature": 16.0, "occupied_heating_setpoint": 7.0, "running_state": "idle"},
+        now=105.0,
+    )
+    assert engine.trvs["trv_em_1"].manual_override is False
+    assert engine.evaluate_boiler(now=105.0).ch_enable is False
+
+    # Vendég feltekeri Háló 1-et 21 °C-ra
+    res = engine.update_trv_from_z2m(
+        "trv_em_1",
+        {"local_temperature": 16.0, "occupied_heating_setpoint": 21.0, "running_state": "heat"},
+        now=120.0,
+    )
+    assert res.corrective_commands == {}
+    assert engine.trvs["trv_em_1"].manual_override is True
+    assert engine.trvs["trv_em_1"].target_temp == 21.0
+    assert engine.evaluate_boiler(now=120.0).ch_enable is True
+
+    # Következő módváltáskor törlődik a felülbírálás
+    engine.set_mode(HeatingMode.GROUND_ONLY, now=200.0)
+    assert engine.trvs["trv_em_1"].manual_override is False
+    assert engine.trvs["trv_em_1"].target_temp == 7.0
+
+
+def test_off_or_idle_trv_never_triggers_boiler() -> None:
+    """Kikapcsolt (system_mode=off) vagy zárt szelepes (running_state=idle) TRV nem indíthat kazánt."""
+    engine = HeatingEngine(make_config())
+    engine.set_mode(HeatingMode.FULL_HOUSE, now=0.0)
+
+    # HomeKitben "Ki"-re állított termosztát (hiába hideg a szoba)
+    engine.update_trv_from_z2m(
+        "trv_fsz_1",
+        {
+            "local_temperature": 15.0,
+            "occupied_heating_setpoint": 22.0,
+            "system_mode": "off",
+            "running_state": "heat",
+        },
+        now=10.0,
+    )
+    assert engine.evaluate_boiler(now=10.0).ch_enable is False
+
+    # Bekapcsolva, de a szelep zárva (pl. nyitott ablak érzékelés -> running_state=idle)
+    engine.update_trv_from_z2m(
+        "trv_fsz_1",
+        {
+            "local_temperature": 15.0,
+            "occupied_heating_setpoint": 22.0,
+            "system_mode": "heat",
+            "running_state": "idle",
+        },
+        now=20.0,
+    )
+    assert engine.evaluate_boiler(now=20.0).ch_enable is False
+
+    # Ha a szelep kinyit (running_state=heat), rögtön indul a kazán
+    engine.update_trv_from_z2m(
+        "trv_fsz_1",
+        {
+            "local_temperature": 15.0,
+            "occupied_heating_setpoint": 22.0,
+            "system_mode": "heat",
+            "running_state": "heat",
+        },
+        now=30.0,
+    )
+    assert engine.evaluate_boiler(now=30.0).ch_enable is True
+
+
+def test_valve_opening_degree_is_ignored_and_heating_valve_position_is_used() -> None:
+    """A TRVZB `valve_opening_degree` (100% beállítás) nem okozhat állandó 60 °C-os fűtést."""
+    engine = HeatingEngine(make_config())
+    engine.set_mode(HeatingMode.GROUND_ONLY, now=0.0)
+
+    # Meleg szoba, csak a konfig `valve_opening_degree: 100` szerepel a payloadban -> NE fűtsön!
+    engine.update_trv_from_z2m(
+        "trv_fsz_1",
+        {
+            "local_temperature": 21.5,
+            "occupied_heating_setpoint": 21.5,
+            "valve_opening_degree": 100,
+        },
+        now=10.0,
+    )
+    assert engine.trvs["trv_fsz_1"].valve_demand is None
+    assert engine.evaluate_boiler(now=10.0).ch_enable is False
+
+    # Gen2 `heating_valve_position: 40` élő nyitás viszont már vezérli a modulációt
+    engine.update_trv_from_z2m(
+        "trv_fsz_1",
+        {
+            "local_temperature": 21.4,
+            "occupied_heating_setpoint": 21.5,
+            "valve_opening_degree": 100,
+            "heating_valve_position": 40,
+            "running_state": "heat",
+        },
+        now=20.0,
+    )
+    assert engine.trvs["trv_fsz_1"].valve_demand == 40.0
+    cmd = engine.evaluate_boiler(now=20.0)
+    assert cmd.ch_enable is True
+    assert cmd.target_flow_temp == 45.0  # 35 + 0.4 * (60 - 35) = 45.0 °C
+
+
+def test_pi_side_backup_temp_frost_protection_when_all_trvs_offline() -> None:
+    """Ha az összes TRV offline/elavult, a Pi a DS18B20 vészhőmérő alapján akkor is véd a fagy ellen."""
+    engine = HeatingEngine(make_config())
+    for room in engine.config.rooms:
+        engine.set_trv_availability(room.device, False)
+
+    # 10 °C a kazánhelyiségben -> nincs fűtés
+    engine.update_backup_temp(10.0, now=100.0)
+    assert engine.evaluate_boiler(now=100.0).ch_enable is False
+
+    # 6.2 °C (< 6.5 °C) -> Pi-oldali DS18B20 vész-fagyvédelem elindítja a kazánt 40 °C-kal!
+    engine.update_backup_temp(6.2, now=120.0)
+    cmd = engine.evaluate_boiler(now=120.0)
+    assert cmd.ch_enable is True
+    assert cmd.target_flow_temp == 40.0
+    assert "DS18B20" in cmd.reason
+
+    # 7.2 °C (hiszterézis sávban: 6.5..8.0 °C) -> még fűt
+    engine.update_backup_temp(7.2, now=700.0)
+    assert engine.evaluate_boiler(now=700.0).ch_enable is True
+
+    # 8.1 °C (>= 8.0 °C, és min_on_seconds eltelt) -> leáll
+    engine.update_backup_temp(8.1, now=720.0)
+    assert engine.evaluate_boiler(now=720.0).ch_enable is False
+
+    # Elavult DS18B20 adat (>300 mp) nem indít vakon fűtést
+    engine.update_backup_temp(5.0, now=1000.0)
+    assert engine.evaluate_boiler(now=1400.0).ch_enable is False
 
 
 def test_homekit_radio_button_switches() -> None:
@@ -105,7 +306,6 @@ def test_homekit_radio_button_switches() -> None:
         "teljes_haz": False,
     }
 
-    # HomeKit: "Csak földszint" kapcsoló ON
     cmds = engine.handle_mode_switch_command("csak_foldszint", True, now=10.0)
     assert cmds["trv_fsz_1"] == 21.5
     assert cmds["trv_em_1"] == 7.0
@@ -115,13 +315,11 @@ def test_homekit_radio_button_switches() -> None:
         "teljes_haz": False,
     }
 
-    # HomeKit: aktív "Csak földszint" kapcsoló OFF -> biztonságos Fagyvédelem módba lép
     cmds = engine.handle_mode_switch_command("csak_foldszint", False, now=20.0)
     assert all(temp == 7.0 for temp in cmds.values())
     assert engine.state.mode == HeatingMode.FROST
     assert engine.get_mode_switches()["fagyvedelem"] is True
 
-    # HomeKit: Fagyvédelem OFF -> marad Fagyvédelemben (mindig pontosan egy ON!)
     cmds = engine.handle_mode_switch_command("fagyvedelem", False, now=30.0)
     assert cmds == {}
     assert engine.state.mode == HeatingMode.FROST
@@ -131,17 +329,14 @@ def test_homekit_radio_button_switches() -> None:
 def test_dhw_behavior_for_combi_boiler() -> None:
     engine = HeatingEngine(make_config())
 
-    # Fagyvédelemben alapból tiltva (config: dhw_in_frost_mode=False)
     cmd = engine.evaluate_boiler(now=100.0)
     assert cmd.dhw_enable is False
 
-    # Kézi HMV felülbírálással fagyvédelemben is engedélyezhető
     engine.set_dhw_override(True)
     assert engine.evaluate_boiler(now=110.0).dhw_enable is True
     engine.set_dhw_override(False)
     assert engine.evaluate_boiler(now=120.0).dhw_enable is False
 
-    # Normál módokban mindig engedélyezve van a HMV
     engine.set_mode(HeatingMode.GROUND_ONLY, now=130.0)
     assert engine.evaluate_boiler(now=130.0).dhw_enable is True
 
@@ -153,11 +348,14 @@ def test_boiler_modulation_and_anti_short_cycling() -> None:
     engine = HeatingEngine(make_config())
     engine.set_mode(HeatingMode.GROUND_ONLY, now=0.0)
 
-    # Minden szoba meleg -> nincs fűtéskérés
     for dev in ("trv_fsz_1", "trv_fsz_2", "trv_fsz_3"):
         engine.update_trv_from_z2m(
             dev,
-            {"local_temperature": 22.5, "current_heating_setpoint": 21.0, "pi_heating_demand": 0},
+            {
+                "local_temperature": 22.5,
+                "occupied_heating_setpoint": 21.0,
+                "running_state": "idle",
+            },
             now=10.0,
         )
     cmd = engine.evaluate_boiler(now=10.0)
@@ -167,7 +365,12 @@ def test_boiler_modulation_and_anti_short_cycling() -> None:
     # Nappali lehűl 18.0 °C-ra (cél 21.5 -> 3.5 °C eltérés) -> max előremenő (60 °C)
     engine.update_trv_from_z2m(
         "trv_fsz_1",
-        {"local_temperature": 18.0, "current_heating_setpoint": 21.5, "pi_heating_demand": 80},
+        {
+            "local_temperature": 18.0,
+            "occupied_heating_setpoint": 21.5,
+            "pi_heating_demand": 80,
+            "running_state": "heat",
+        },
         now=20.0,
     )
     cmd = engine.evaluate_boiler(now=20.0)
@@ -177,7 +380,12 @@ def test_boiler_modulation_and_anti_short_cycling() -> None:
     # 100 mp múlva eléri a célhőfokot (22.0 °C), de min_on_seconds=480 miatt még nem állhat le!
     engine.update_trv_from_z2m(
         "trv_fsz_1",
-        {"local_temperature": 22.0, "current_heating_setpoint": 21.5, "pi_heating_demand": 0},
+        {
+            "local_temperature": 22.0,
+            "occupied_heating_setpoint": 21.5,
+            "pi_heating_demand": 0,
+            "running_state": "idle",
+        },
         now=120.0,
     )
     cmd = engine.evaluate_boiler(now=120.0)
@@ -191,7 +399,12 @@ def test_boiler_modulation_and_anti_short_cycling() -> None:
     # 600 mp-nél (csak 100 mp telt el leállás óta, min_off=300) újra fűtést kér -> blokkolva!
     engine.update_trv_from_z2m(
         "trv_fsz_1",
-        {"local_temperature": 20.5, "current_heating_setpoint": 21.5, "pi_heating_demand": 40},
+        {
+            "local_temperature": 20.5,
+            "occupied_heating_setpoint": 21.5,
+            "pi_heating_demand": 40,
+            "running_state": "heat",
+        },
         now=600.0,
     )
     cmd = engine.evaluate_boiler(now=600.0)
@@ -209,7 +422,12 @@ def test_stale_or_offline_trv_does_not_trigger_runaway_heating() -> None:
     engine.set_mode(HeatingMode.FULL_HOUSE, now=0.0)
     engine.update_trv_from_z2m(
         "trv_fsz_1",
-        {"local_temperature": 15.0, "current_heating_setpoint": 21.5, "pi_heating_demand": 100},
+        {
+            "local_temperature": 15.0,
+            "occupied_heating_setpoint": 21.5,
+            "pi_heating_demand": 100,
+            "running_state": "heat",
+        },
         now=10.0,
     )
     engine.set_trv_availability("trv_fsz_1", False)

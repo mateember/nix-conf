@@ -37,7 +37,7 @@ class FakeFacade:
 
 
 @pytest.mark.asyncio
-async def test_web_ui_mode_and_room_controls() -> None:
+async def test_web_ui_mode_frost_lock_and_upstairs_override_badge() -> None:
     cfg = ControllerConfig(
         mqtt=MqttTopicsConfig(),
         heating=HeatingParams(),
@@ -50,19 +50,29 @@ async def test_web_ui_mode_and_room_controls() -> None:
     app = create_web_app(facade)
 
     async with TestClient(TestServer(app)) as client:
+        # Fagyvédelemben a gombok zárolva vannak
         resp = await client.get("/")
         assert resp.status == 200
         body = await resp.text()
         assert "Nyaraló Okosfűtés" in body
-        assert "Nappali" in body
+        assert "Fagyvédelemben zárolva" in body
 
+        # Váltás Csak földszint módra
         resp = await client.post("/mode", data={"mode": "Csak földszint"}, allow_redirects=False)
         assert resp.status == 302
         assert facade.engine.state.mode == HeatingMode.GROUND_ONLY
 
+        # Aktív szoba állítása
         resp = await client.post("/room/trv_fsz_1/delta", data={"delta": "0.5"}, allow_redirects=False)
         assert resp.status == 302
         assert facade.engine.state.remembered_setpoints["trv_fsz_1"] == 21.5
+
+        # Inaktív emeleti szoba kézi felülbírálása -> "Felülbírálva" jelvény a Web UI-n
+        resp = await client.post("/room/trv_em_1/delta", data={"delta": "12.0"}, allow_redirects=False)
+        assert resp.status == 302
+        assert facade.engine.trvs["trv_em_1"].manual_override is True
+        body_after = await (await client.get("/")).text()
+        assert "Felülbírálva" in body_after
 
         health = await client.get("/health")
         assert health.status == 200

@@ -90,9 +90,11 @@
       remote_password ''${PW_BRIDGE}
       remote_clientid homelab_mosquitto_bridge
 
-      bridge_protocol_version mqttv311
+      # MQTT v5.0 + try_private true: élőben továbbított üzeneteknél is megőrzi a retain flaget,
+      # így a homelab HA újraindulása után is mindig a legfrissebb üzemmódot látja!
+      bridge_protocol_version mqttv50
       cleansession true
-      try_private false
+      try_private true
       notifications false
       restart_timeout 10
       keepalive_interval 30

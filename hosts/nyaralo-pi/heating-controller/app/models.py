@@ -1,4 +1,4 @@
-"""Adatmodellek és konfigurációbetöltés a fűtésvezérlőhöz."""
+"""Adatmodellek és konfigurációbetöltés a nyaraló fűtésvezérlőhöz."""
 
 from __future__ import annotations
 
@@ -80,6 +80,11 @@ class HeatingParams:
     heartbeat_interval_seconds: int = 60
     dhw_in_frost_mode: bool = False
     trv_stale_seconds: int = 7200
+    # Pi-oldali vész-fagyvédelem az ESP32 DS18B20 szenzora alapján (pl. ha az összes TRV lemerül)
+    backup_frost_on_temp: float = 6.5
+    backup_frost_off_temp: float = 8.0
+    backup_frost_flow_temp: float = 40.0
+    backup_temp_stale_seconds: int = 300
 
 
 @dataclass(frozen=True)
@@ -100,10 +105,24 @@ class TrvState:
     device: str
     current_temp: float | None = None
     target_temp: float | None = None
-    valve_demand: float | None = None  # 0..100 %
+    # Valós, élő szelepnyitás / fűtési igény (0..100 %, nem a max-nyitás beállítás!)
+    valve_demand: float | None = None
+    # Z2M termosztát üzemmód ("heat", "auto", "off") és futási állapot ("heat", "idle")
+    system_mode: str | None = None
+    running_state: str | None = None
+    # True, ha inaktív zónában (Csak földszint módban az emeleten) kézzel felülbírálták a 7 °C-ot
+    manual_override: bool = False
     battery: int | None = None
     available: bool = True
     last_updated: float | None = None
+
+
+@dataclass(frozen=True)
+class TrvUpdateResult:
+    """Egy Z2M TRV üzenet feldolgozásának eredménye."""
+
+    state_changed: bool
+    corrective_commands: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -116,7 +135,8 @@ class BoilerTelemetry:
     t_boiler: float | None = None
     ch_pressure: float | None = None
     rel_mod_level: float | None = None
-    backup_temp: float | None = None  # DS18B20
+    backup_temp: float | None = None  # ESP32 DS18B20 kazánhelyiség vészhőmérő
+    backup_temp_updated: float | None = None
     wifi_signal: float | None = None
     watchdog_active: bool | None = None
     last_updated: float | None = None
@@ -199,6 +219,10 @@ def load_config(path: str | Path) -> ControllerConfig:
         heartbeat_interval_seconds=int(h_raw.get("heartbeat_interval_seconds", 60)),
         dhw_in_frost_mode=bool(h_raw.get("dhw_in_frost_mode", False)),
         trv_stale_seconds=int(h_raw.get("trv_stale_seconds", 7200)),
+        backup_frost_on_temp=float(h_raw.get("backup_frost_on_temp", 6.5)),
+        backup_frost_off_temp=float(h_raw.get("backup_frost_off_temp", 8.0)),
+        backup_frost_flow_temp=float(h_raw.get("backup_frost_flow_temp", 40.0)),
+        backup_temp_stale_seconds=int(h_raw.get("backup_temp_stale_seconds", 300)),
     )
 
     if heating.flow_temp_min >= heating.flow_temp_max:

@@ -56,11 +56,33 @@ def render_dashboard_html(facade: ControllerFacade) -> str:
             is_active = engine.is_room_active_in_mode(room)
             target = trv.target_temp if trv.target_temp is not None else engine.desired_target_for_room(room)
             remembered = engine.state.remembered_setpoints.get(room.device, room.default_temp)
-            badge = '<span class="badge ok">Aktív</span>' if is_active else '<span class="badge frost">Fagyvédelem</span>'
             if not trv.available:
                 badge = '<span class="badge warn">Offline</span>'
+            elif trv.system_mode == "off":
+                badge = '<span class="badge warn">Kikapcsolva</span>'
+            elif not is_active and trv.manual_override:
+                badge = '<span class="badge warn">Felülbírálva</span>'
+            elif is_active:
+                badge = '<span class="badge ok">Aktív</span>'
+            else:
+                badge = '<span class="badge frost">Fagyvédelem</span>'
             valve_txt = f"{trv.valve_demand:.0f}%" if trv.valve_demand is not None else "–"
             bat_txt = f"{trv.battery}%" if trv.battery is not None else "–"
+
+            if current_mode == HeatingMode.FROST:
+                actions_html = f'<span class="muted">Fagyvédelemben zárolva ({engine.config.heating.frost_temp:.1f} °C) · Megjegyzett: {remembered:.1f} °C</span>'
+            else:
+                actions_html = (
+                    f'<form method="post" action="/room/{html.escape(room.device)}/delta">'
+                    f'<input type="hidden" name="delta" value="-0.5">'
+                    f'<button type="submit" class="btn-sm">− 0,5 °C</button>'
+                    f"</form>"
+                    f'<span class="muted">Megjegyzett: {remembered:.1f} °C</span>'
+                    f'<form method="post" action="/room/{html.escape(room.device)}/delta">'
+                    f'<input type="hidden" name="delta" value="0.5">'
+                    f'<button type="submit" class="btn-sm">+ 0,5 °C</button>'
+                    f"</form>"
+                )
 
             cards.append(
                 f"""
@@ -76,15 +98,7 @@ def render_dashboard_html(facade: ControllerFacade) -> str:
                     <div><span class="lbl">Elem</span><div class="val">{bat_txt}</div></div>
                   </div>
                   <div class="room-actions">
-                    <form method="post" action="/room/{html.escape(room.device)}/delta">
-                      <input type="hidden" name="delta" value="-0.5">
-                      <button type="submit" class="btn-sm">− 0,5 °C</button>
-                    </form>
-                    <span class="muted">Megjegyzett: {remembered:.1f} °C</span>
-                    <form method="post" action="/room/{html.escape(room.device)}/delta">
-                      <input type="hidden" name="delta" value="0.5">
-                      <button type="submit" class="btn-sm">+ 0,5 °C</button>
-                    </form>
+                    {actions_html}
                   </div>
                 </div>
                 """

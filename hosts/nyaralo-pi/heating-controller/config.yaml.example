@@ -29,6 +29,11 @@ heating:
   dhw_in_frost_mode: false
   # Mennyi idő után tekintjük elavultnak egy TRV mérését (mp)
   trv_stale_seconds: 7200
+  # Pi-oldali vész-fagyvédelem az ESP32 DS18B20 szenzora alapján (ha a TRV-k lemerülnek/offline-ok)
+  backup_frost_on_temp: 6.5
+  backup_frost_off_temp: 8.0
+  backup_frost_flow_temp: 40.0
+  backup_temp_stale_seconds: 300
 
 rooms:
   # Földszint (3 db okos TRV – a `device` mező egyezzen a Z2M friendly_name-mel!)

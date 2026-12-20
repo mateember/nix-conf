@@ -75,6 +75,11 @@
         active.timeout = 10;
         passive.timeout = 1500;
       };
+      # Az utolsó TRV állapotok megőrzése (retained): Pi újraindulás / deploy után a fűtésvezérlő
+      # azonnal megkapja a hőfokokat, nem kell akár 1 órát várni az elemes TRV következő riportjára!
+      device_options = {
+        retain = true;
+      };
     };
   };
 
@@ -122,6 +127,11 @@
         heartbeat_interval_seconds = 60;
         dhw_in_frost_mode = false;
         trv_stale_seconds = 7200;
+        # Pi-oldali vész-fagyvédelem az ESP32 DS18B20 vészhőmérő alapján (ha minden TRV offline/lemerült)
+        backup_frost_on_temp = 6.5;
+        backup_frost_off_temp = 8.0;
+        backup_frost_flow_temp = 40.0;
+        backup_temp_stale_seconds = 300;
       };
       # Kiinduló 3 földszint + 3 emelet zóna (a pontos szobaneveket később itt frissítheted!)
       rooms = [

@@ -26,8 +26,8 @@ Raspberry Pi 3B+ (`aarch64-linux`, 1 GB RAM) running `nixos-26.11` (stable) as t
 All services run natively under `systemd` (no Docker daemon overhead on the 1 GB Pi 3B+) and are gated on `/etc/nyaralo-secrets/*` via `ConditionPathExists` so first boot stays clean until `sudo nyaralo-init-secrets` runs:
 
 1. **`services.mosquitto`**: Local authenticated MQTT broker on `0.0.0.0:1883` with 4 accounts (`nyaralo_z2m`, `nyaralo_controller`, `nyaralo_boiler`, `nyaralo_bridge`) and SD-friendly `autosave_interval = 1800`.
-2. **`services.zigbee2mqtt`**: Native `nixos-26.11` package (`2.14.4`), `adapter: ember`, fixed Zigbee **channel 25**, `base_topic: nyaralo_z2m`, Home Assistant MQTT discovery enabled, console-only logging (`warning`), web UI on `:8080`.
-3. **`services.nyaralo-heating`**: Self-contained module in `hosts/nyaralo-pi/heating.nix` packaging `hosts/nyaralo-pi/heating-controller/`, runs the local-first Python heating controller and built-in Hungarian emergency Web UI on `:8099` (exposed remotely via `tailscale serve`).
+2. **`services.zigbee2mqtt`**: Native `nixos-26.11` package (`2.14.4`), `adapter: ember`, fixed Zigbee **channel 25**, `base_topic: nyaralo_z2m`, `device_options.retain = true` (instant TRV state recovery after controller restarts), Home Assistant MQTT discovery enabled, console-only logging (`warning`), web UI on `:8080`.
+3. **`services.nyaralo-heating`**: Self-contained module in `hosts/nyaralo-pi/heating.nix` packaging `hosts/nyaralo-pi/heating-controller/`, runs the local-first Python heating controller (`occupied_heating_setpoint`, strict 7 °C frost enforcement, upstairs manual override in `Csak földszint` mode, `system_mode`/`running_state` valve filtering, Pi-side DS18B20 backup frost protection) and built-in Hungarian emergency Web UI on `:8099` (exposed remotely via `tailscale serve`).
 
 ## Building & Deploying (Always from a Dev Machine!)
 

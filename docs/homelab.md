@@ -6,7 +6,7 @@
 
 - `default.nix` — Boot, power management, firewall, packages, systemd services, and DDNS/SSL timers.
 - `services.nix` — Docker, VS Code Server, Fail2ban, EarlyOOM, Fstrim, CUPS/Avahi, Nginx reverse proxy, and Samba.
-- `smart-home.nix` — Local Mosquitto MQTT broker with Tailscale bridge to `nyaralo-pi`, Home Assistant (`8123`) & Apple HomeKit Bridge (`21063`/`21065`) firewall ports, and `homelab-init-nyaralo-bridge` setup helper.
+- `smart-home.nix` — Custom `mosquitto` 2.1.4 service (without NixOS's `per_listener_settings true` so bridge→listener delivery works) with MQTT v5.0 (`try_private true`) Tailscale bridge to `nyaralo-pi`, Home Assistant (`8123`) & Apple HomeKit Bridge (`21063-21070`) firewall ports, and `homelab-init-nyaralo-bridge` setup helper.
 - `alerts.nix` — `smartd` disk health monitoring and `notify-failure@` webhook alerting for failed systemd units.
 - `csumpi-backup.nix` — Automated daily off-site backup pull over Tailscale.
 - `hardware-configuration.nix` — ext4 `/` and `/mnt/khdd` (`noatime`), vfat `/boot`, 8 GiB swapfile + zramSwap, AMD microcode.
