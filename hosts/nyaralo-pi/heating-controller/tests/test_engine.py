@@ -129,6 +129,53 @@ def test_rapid_back_and_forth_mode_switch_ignores_late_frost_echo_and_resends_ac
     assert res.corrective_commands == {"trv_fsz_1": 22.0}
 
 
+def test_stale_setpoint_during_pending_does_not_overwrite_memory_or_stick_override() -> None:
+    """Reprodukciós tesztek (#2 és #3): órákkal későbbi módváltásnál a régi Z2M visszhang ne rontson el semmit."""
+    engine = HeatingEngine(make_config())
+
+    # 1) Órákig Csak földszint módban voltunk (em_1 = 7.0 °C, megjegyzett = 20.0 °C)
+    engine.set_mode(HeatingMode.GROUND_ONLY, now=0.0)
+    engine.update_trv_from_z2m(
+        "trv_em_1", {"local_temperature": 15.0, "occupied_heating_setpoint": 7.0}, now=10.0
+    )
+
+    # 2 óra múlva Teljes házra váltunk -> kiküldi a 20.0 °C-ot (pending aktív)
+    engine.set_mode(HeatingMode.FULL_HOUSE, now=7200.0)
+    # Mielőtt a fej visszaigazolná a 20 °C-ot, érkezik egy rutin hőfok-riport a régi 7.0 °C-ával
+    res_stale = engine.update_trv_from_z2m(
+        "trv_em_1", {"local_temperature": 14.8, "occupied_heating_setpoint": 7.0}, now=7205.0
+    )
+    assert res_stale.state_changed is False
+    assert engine.state.remembered_setpoints["trv_em_1"] == 20.0
+    assert engine.trvs["trv_em_1"].target_temp == 20.0
+
+    # Visszaigazolja a 20.0 °C-ot -> pending törlődik
+    engine.update_trv_from_z2m(
+        "trv_em_1", {"local_temperature": 14.8, "occupied_heating_setpoint": 20.0}, now=7208.0
+    )
+
+    # 2) Fordítva: Teljes házról Csak földszintre váltunk -> kiküldi a 7.0 °C-ot (pending aktív)
+    engine.set_mode(HeatingMode.GROUND_ONLY, now=7300.0)
+    # A fej még a régi 20.0 °C-ot jelenti egy rutin riportban -> NE állítson manual_override=True-t és NE fűtsön!
+    engine.update_trv_from_z2m(
+        "trv_em_1",
+        {"local_temperature": 15.0, "occupied_heating_setpoint": 20.0, "running_state": "heat"},
+        now=7305.0,
+    )
+    assert engine.trvs["trv_em_1"].manual_override is False
+    assert engine.trvs["trv_em_1"].target_temp == 7.0
+    assert engine.evaluate_boiler(now=7305.0).ch_enable is False
+
+    # A 7.0 °C visszaigazolásakor a manual_override biztosan False marad
+    engine.update_trv_from_z2m(
+        "trv_em_1",
+        {"local_temperature": 15.0, "occupied_heating_setpoint": 7.0, "running_state": "idle"},
+        now=7308.0,
+    )
+    assert engine.trvs["trv_em_1"].manual_override is False
+    assert engine.trvs["trv_em_1"].target_temp == 7.0
+
+
 def test_frost_mode_strictly_enforces_7c_against_manual_override() -> None:
     """Fagyvédelem módban a kézzel 22 °C-ra tekert TRV-t azonnal visszatolja 7 °C-ra, és nem fűt rá."""
     engine = HeatingEngine(make_config())
@@ -232,40 +279,45 @@ def test_off_or_idle_trv_never_triggers_boiler() -> None:
     assert engine.evaluate_boiler(now=30.0).ch_enable is True
 
 
-def test_valve_opening_degree_is_ignored_and_heating_valve_position_is_used() -> None:
-    """A TRVZB `valve_opening_degree` (100% beállítás) nem okozhat állandó 60 °C-os fűtést."""
+def test_config_valve_opening_attributes_are_ignored() -> None:
+    """Sem a Gen1 `valve_opening_degree`, sem a Gen2 `heating_valve_position` (0x600b max-nyitás beállítás)
+    nem okozhat állandó 60 °C-os fűtést!"""
     engine = HeatingEngine(make_config())
     engine.set_mode(HeatingMode.GROUND_ONLY, now=0.0)
+    # Visszaigazolja a célhőfokot (pending törlése)
+    engine.update_trv_from_z2m(
+        "trv_fsz_1", {"local_temperature": 21.5, "occupied_heating_setpoint": 21.5}, now=5.0
+    )
 
-    # Meleg szoba, csak a konfig `valve_opening_degree: 100` szerepel a payloadban -> NE fűtsön!
+    # Meleg szoba, mindkét 0x600b konfig-mező 100%-on van -> NE fűtsön és ne lásson 100%-os szelepet!
     engine.update_trv_from_z2m(
         "trv_fsz_1",
         {
             "local_temperature": 21.5,
             "occupied_heating_setpoint": 21.5,
             "valve_opening_degree": 100,
+            "heating_valve_position": 100,
         },
         now=10.0,
     )
     assert engine.trvs["trv_fsz_1"].valve_demand is None
     assert engine.evaluate_boiler(now=10.0).ch_enable is False
 
-    # Gen2 `heating_valve_position: 40` élő nyitás viszont már vezérli a modulációt
+    # Gen2-n a valós jel a `running_state: heat` (50% közepes igény, nem fix 100% / 60 °C!)
     engine.update_trv_from_z2m(
         "trv_fsz_1",
         {
-            "local_temperature": 21.4,
+            "local_temperature": 21.0,
             "occupied_heating_setpoint": 21.5,
-            "valve_opening_degree": 100,
-            "heating_valve_position": 40,
+            "heating_valve_position": 100,
             "running_state": "heat",
         },
         now=20.0,
     )
-    assert engine.trvs["trv_fsz_1"].valve_demand == 40.0
+    assert engine.trvs["trv_fsz_1"].valve_demand == 50.0
     cmd = engine.evaluate_boiler(now=20.0)
     assert cmd.ch_enable is True
-    assert cmd.target_flow_temp == 45.0  # 35 + 0.4 * (60 - 35) = 45.0 °C
+    assert cmd.target_flow_temp == 47.5  # 35 + 0.5 * (60 - 35) = 47.5 °C (nem 60 °C!)
 
 
 def test_pi_side_backup_temp_frost_protection_when_all_trvs_offline() -> None:

@@ -56,8 +56,11 @@ class HeatingEngine:
         # Pi-oldali DS18B20 vész-fagyvédelem hiszterézis állapota
         self._backup_frost_active: bool = False
 
-        # Függőben lévő, általunk kiadott célhőfok-parancsok: device -> (elvárt_célhőfok, lejárat)
-        self._pending_setpoints: dict[str, tuple[float, float]] = {}
+        # Függőben lévő, általunk kiadott célhőfok-parancsok:
+        # device -> (előző_ismert_célhőfok, elvárt_új_célhőfok, lejárat)
+        # Az `előző_ismert_célhőfok` ismerete megkülönbözteti a Z2M-ből még beérkező régi visszhangot
+        # attól, ha a felhasználó ténylegesen egy új, harmadik hőfokra tekeri a fejet!
+        self._pending_setpoints: dict[str, tuple[float | None, float, float]] = {}
         # Mikor küldtünk utoljára fagyvédelmi (7 °C) parancsot az adott szobának: gyors oda-vissza
         # módváltásnál a késve beérkező 7 °C-os visszhang kiszűréséhez és a visszaállítás újraküldéséhez
         self._last_frost_sent_at: dict[str, float] = {}
@@ -93,9 +96,10 @@ class HeatingEngine:
         # 2. Kiszámoljuk az új célhőfokokat minden TRV-hez és töröljük a korábbi kézi felülbírálásokat
         commands: dict[str, float] = {}
         for room in self.config.rooms:
+            prev_target = self.trvs[room.device].target_temp
             target = round(self.desired_target_for_room(room, new_mode), 1)
             commands[room.device] = target
-            self._pending_setpoints[room.device] = (target, ts + self.PENDING_TTL_SECONDS)
+            self._pending_setpoints[room.device] = (prev_target, target, ts + self.PENDING_TTL_SECONDS)
             if abs(target - frost_temp) < 0.05:
                 self._last_frost_sent_at[room.device] = ts
             # Módváltásnál a korábbi egyedi felülbírálások megszűnnek
@@ -132,7 +136,8 @@ class HeatingEngine:
                 # Csak földszint módban emeleti szoba kézi felülbírálása
                 self.trvs[device].manual_override = abs(clamped - frost_temp) >= 0.05
 
-        self._pending_setpoints[device] = (clamped, ts + self.PENDING_TTL_SECONDS)
+        prev_target = self.trvs[device].target_temp
+        self._pending_setpoints[device] = (prev_target, clamped, ts + self.PENDING_TTL_SECONDS)
         self.trvs[device].target_temp = clamped
         return {device: clamped}
 
@@ -195,49 +200,67 @@ class HeatingEngine:
             pending = self._pending_setpoints.get(device)
 
             # Lejárt pending bejegyzés takarítása
-            if pending is not None and ts > pending[1]:
+            if pending is not None and ts > pending[2]:
                 self._pending_setpoints.pop(device, None)
                 pending = None
 
-            if pending is not None and abs(reported_target - pending[0]) < 0.05:
-                # A TRV visszaigazolta az általunk kiküldött parancsot
-                self._pending_setpoints.pop(device, None)
-                trv.target_temp = reported_target
-            elif (
-                pending is not None
-                and self.is_room_active_in_mode(room)
-                and self._is_late_frost_echo(device, reported_target, ts)
-            ):
-                # Gyors oda-vissza módváltás (Teljes ház -> Fagyvédelem -> Teljes ház) miatti késői 7 °C visszhang:
-                # NEM írjuk felül a megjegyzett célhőfokot, és újraküldjük a kívánt aktív célhőfokot!
-                expected_active = pending[0]
-                trv.target_temp = expected_active
-                corrective_commands[device] = expected_active
-            elif self.state.mode == HeatingMode.FROST:
-                # Fagyvédelem mód szigorú kikényszerítése: ha nem 7 °C-on van (és nem egy épp folyamatban
-                # lévő 7 °C-os parancsunk közben érkező régi állapot), azonnal visszatoljuk 7 °C-ra!
-                if abs(reported_target - frost_temp) >= 0.05:
-                    trv.target_temp = round(frost_temp, 1)
-                    trv.manual_override = False
-                    if pending is None:
-                        self._pending_setpoints[device] = (round(frost_temp, 1), ts + self.PENDING_TTL_SECONDS)
+            handled_by_pending = False
+            if pending is not None:
+                prev_target, expected, _expires_at = pending
+                if abs(reported_target - expected) < 0.05:
+                    # A TRV visszaigazolta az általunk kiküldött parancsot
+                    self._pending_setpoints.pop(device, None)
+                    trv.target_temp = reported_target
+                    trv.manual_override = (
+                        self.state.mode == HeatingMode.GROUND_ONLY
+                        and not self.is_room_active_in_mode(room)
+                        and abs(reported_target - frost_temp) >= 0.05
+                    )
+                    handled_by_pending = True
+                elif self.is_room_active_in_mode(room) and self._is_late_frost_echo(device, reported_target, ts):
+                    # Gyors oda-vissza módváltás (Teljes ház -> Fagyvédelem -> Teljes ház) miatti késői 7 °C visszhang:
+                    # NEM írjuk felül a megjegyzett célhőfokot, és újraküldjük a kívánt aktív célhőfokot!
+                    trv.target_temp = expected
+                    corrective_commands[device] = expected
+                    handled_by_pending = True
+                elif prev_target is not None and abs(reported_target - prev_target) < 0.05:
+                    # Amíg egy parancsunk függőben van (<= 120 mp), a Z2M-ből még beérkező előző
+                    # `occupied_heating_setpoint` (pl. rutin hőmérséklet-riportban a régi 7 °C vagy 20 °C)
+                    # elavult visszhang: NEM írjuk felül vele a megjegyzett értéket vagy a `manual_override`-ot!
+                    handled_by_pending = True
+                else:
+                    # A felhasználó ténylegesen egy új, harmadik hőfokra állította a fejet -> pending lezárva,
+                    # a lenti normál ág feldolgozza!
+                    self._pending_setpoints.pop(device, None)
+
+            if not handled_by_pending:
+                if self.state.mode == HeatingMode.FROST:
+                    # Fagyvédelem mód szigorú kikényszerítése: ha nem 7 °C-on van, azonnal visszatoljuk 7 °C-ra!
+                    if abs(reported_target - frost_temp) >= 0.05:
+                        trv.target_temp = round(frost_temp, 1)
+                        trv.manual_override = False
+                        self._pending_setpoints[device] = (
+                            reported_target,
+                            round(frost_temp, 1),
+                            ts + self.PENDING_TTL_SECONDS,
+                        )
                         self._last_frost_sent_at[device] = ts
                         corrective_commands[device] = round(frost_temp, 1)
-                else:
+                    else:
+                        trv.target_temp = reported_target
+                        trv.manual_override = False
+                elif self.is_room_active_in_mode(room):
+                    # Aktív szoba kézi módosítása (fejen, HomeKitben vagy HA-ban) -> megjegyezzük!
                     trv.target_temp = reported_target
                     trv.manual_override = False
-            elif self.is_room_active_in_mode(room):
-                # Aktív szoba kézi módosítása (fejen, HomeKitben vagy HA-ban) -> megjegyezzük!
-                trv.target_temp = reported_target
-                trv.manual_override = False
-                clamped = self._clamp_target(reported_target)
-                if abs(self.state.remembered_setpoints.get(device, -999.0) - clamped) >= 0.05:
-                    self.state.remembered_setpoints[device] = clamped
-                    state_changed = True
-            else:
-                # Inaktív szoba Csak földszint módban (emelet): engedjük a kézi felülbírálást, és megjelöljük!
-                trv.target_temp = reported_target
-                trv.manual_override = abs(reported_target - frost_temp) >= 0.05
+                    clamped = self._clamp_target(reported_target)
+                    if abs(self.state.remembered_setpoints.get(device, -999.0) - clamped) >= 0.05:
+                        self.state.remembered_setpoints[device] = clamped
+                        state_changed = True
+                else:
+                    # Inaktív szoba Csak földszint módban (emelet): engedjük a kézi felülbírálást, és megjelöljük!
+                    trv.target_temp = reported_target
+                    trv.manual_override = abs(reported_target - frost_temp) >= 0.05
 
         # Valós szelepnyitás / fűtési igény kinyerése (valve_opening_degree NÉLKÜL, mert az max-nyitás beállítás!)
         demand_val = self._extract_valve_demand(payload)
@@ -429,10 +452,11 @@ class HeatingEngine:
     def _extract_valve_demand(payload: dict[str, Any]) -> float | None:
         """Valós szelepnyitás / fűtési igény kinyerése.
 
-        FONTOS: A Sonoff TRVZB `valve_opening_degree` mezője NEM az aktuális szelepállás,
-        hanem a maximális szelepnyitás beállítása (alapból 100%) – ezért szándékosan kihagyjuk!
+        FONTOS: Sem a Gen1 `valve_opening_degree`, sem a Gen2 (TRV-ZBT) `heating_valve_position`
+        mező NEM az aktuális szelepállás – mindkettő a 0x600b max-nyitás beállítás (alapból 100%)!
+        Mindkettőt szándékosan kihagyjuk, hogy ne kérjen állandó 60 °C-os előremenőt.
         """
-        for key in ("heating_valve_position", "pi_heating_demand", "position"):
+        for key in ("pi_heating_demand", "position"):
             if key in payload and payload[key] is not None:
                 try:
                     return float(payload[key])
