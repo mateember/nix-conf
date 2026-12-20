@@ -6,6 +6,7 @@
 
 - `default.nix` — Boot, power management, firewall, packages, systemd services, and DDNS/SSL timers.
 - `services.nix` — Docker, VS Code Server, Fail2ban, EarlyOOM, Fstrim, CUPS/Avahi, Nginx reverse proxy, and Samba.
+- `smart-home.nix` — Local Mosquitto MQTT broker with Tailscale bridge to `nyaralo-pi`, Home Assistant (`8123`) & Apple HomeKit Bridge (`21063`/`21065`) firewall ports, and `homelab-init-nyaralo-bridge` setup helper.
 - `alerts.nix` — `smartd` disk health monitoring and `notify-failure@` webhook alerting for failed systemd units.
 - `csumpi-backup.nix` — Automated daily off-site backup pull over Tailscale.
 - `hardware-configuration.nix` — ext4 `/` and `/mnt/khdd` (`noatime`), vfat `/boot`, 8 GiB swapfile + zramSwap, AMD microcode.
@@ -14,7 +15,7 @@
 ## System & Custom Units (`default.nix`)
 
 - **Boot, Power & GC**: GRUB EFI (`useOSProber = false`), `amd_pstate=active`, `powersave` CPU governor, ZRAM VM sysctls (`vm.page-cluster = 0`, `vm.swappiness = 100`), TPM2 disabled, and 14-day Nix store garbage collection (`--delete-older-than 14d`).
-- **Firewall**: Opens TCP `443`, `631`, `26000`, `16000`, `10809`, `3260`, `12049`, `10445` and UDP `67`, `68`, `69`, `4011`. Restricts Glances TCP `61208` to `tailscale0`.
+- **Firewall**: Opens TCP `443`, `631`, `8123`, `21063`, `21065`, `26000`, `16000`, `10809`, `3260`, `12049`, `10445` and UDP `67`, `68`, `69`, `4011`. Restricts Glances TCP `61208` to `tailscale0`.
 - **User `mate`**: Uses `fish`, `linger = true`, and belongs to `networkmanager`, `wheel`, `docker`, and `www-data` (`gid = 33`).
 - **Systemd System Services/Timers**:
   - `glances-manual` — Runs Glances web monitor as `mate` on port `61208` (`--time 5`, reachable over Tailscale).
@@ -51,4 +52,4 @@
 
 ## Docker Stack (`configs/docker-compose.yaml`)
 
-Defines memory-limited services with `TZ=Europe/Budapest` for `syncthing` (`8384`), `openspeedtest` (`3000`/`3001`), `qbittorrent` (`8080`), `iventoy` (host network), `jellyfin` (`127.0.0.1:8096`, `/dev/dri/renderD128`, `2G` `tmpfs` on `/cache/transcodes`), `prowlarr` (`9696`), `sonarr` (`8989`), `radarr` (`7878`), `byparr` (internal Compose network only, `http://byparr:8191`), `bazarr` (`6767`), `seerr` (`127.0.0.1:5055`), and `nextcloud-aio-mastercontainer` (`8090`, Apache on `127.0.0.1:11000`).
+Defines memory-limited services with `TZ=Europe/Budapest` for `syncthing` (`8384`), `openspeedtest` (`3000`/`3001`), `qbittorrent` (`8080`), `iventoy` (host network), `jellyfin` (`127.0.0.1:8096`, `/dev/dri/renderD128`, `2G` `tmpfs` on `/cache/transcodes`), `prowlarr` (`9696`), `sonarr` (`8989`), `radarr` (`7878`), `byparr` (internal Compose network only, `http://byparr:8191`), `bazarr` (`6767`), `seerr` (`127.0.0.1:5055`), `nextcloud-aio-mastercontainer` (`8090`, Apache on `127.0.0.1:11000`), and `homeassistant` (host network, `:8123` + HomeKit Bridge).

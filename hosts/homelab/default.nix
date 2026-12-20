@@ -4,6 +4,7 @@
     ./hardware-configuration.nix
     ../../modules/common.nix
     ./services.nix
+    ./smart-home.nix
     ./csumpi-backup.nix
     ./alerts.nix
   ];
