@@ -60,7 +60,7 @@
 
       bridge_protocol_version mqttv311
       cleansession true
-      try_private true
+      try_private false
       notifications false
       restart_timeout 10
       keepalive_interval 30
