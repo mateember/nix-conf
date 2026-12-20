@@ -176,6 +176,53 @@ def test_stale_setpoint_during_pending_does_not_overwrite_memory_or_stick_overri
     assert engine.trvs["trv_em_1"].target_temp == 7.0
 
 
+def test_expired_pending_retries_once_on_lost_zigbee_command() -> None:
+    """Ha elveszett a visszaállító Zigbee parancs és 120 mp után még 7 °C-ot jelent, 1× újraküldi."""
+    engine = HeatingEngine(make_config())
+    engine.set_mode(HeatingMode.GROUND_ONLY, now=0.0)
+    engine.update_trv_from_z2m(
+        "trv_em_1", {"local_temperature": 15.0, "occupied_heating_setpoint": 7.0}, now=10.0
+    )
+
+    # Órákkal később Teljes házra váltunk -> kiküldi a 20.0 °C-ot, de feltételezzük, hogy elveszett
+    engine.set_mode(HeatingMode.FULL_HOUSE, now=7200.0)
+
+    # 150 mp múlva (> 120 mp!) a fej még mindig 7.0 °C-ot jelent -> 1× újraküldi, memória marad 20.0!
+    res_retry = engine.update_trv_from_z2m(
+        "trv_em_1", {"local_temperature": 15.0, "occupied_heating_setpoint": 7.0}, now=7350.0
+    )
+    assert res_retry.state_changed is False
+    assert res_retry.corrective_commands == {"trv_em_1": 20.0}
+    assert engine.state.remembered_setpoints["trv_em_1"] == 20.0
+    assert engine.trvs["trv_em_1"].target_temp == 20.0
+
+    # Ha az újraküldés után megérkezik a 20.0 °C visszaigazolás -> minden rendben, pending törlődik
+    res_ok = engine.update_trv_from_z2m(
+        "trv_em_1", {"local_temperature": 15.0, "occupied_heating_setpoint": 20.0}, now=7360.0
+    )
+    assert res_ok.corrective_commands == {}
+    assert engine.state.remembered_setpoints["trv_em_1"] == 20.0
+
+    # Ha viszont az újraküldés is elveszne és újabb >120 mp után is 7.0 °C jön -> nincs végtelen ciklus, elfogadja
+    engine.set_mode(HeatingMode.GROUND_ONLY, now=8000.0)
+    engine.update_trv_from_z2m(
+        "trv_em_1", {"local_temperature": 15.0, "occupied_heating_setpoint": 7.0}, now=8010.0
+    )
+    engine.set_mode(HeatingMode.FULL_HOUSE, now=9000.0)
+    # 1. lejárat -> 1× újraküldés
+    res_r1 = engine.update_trv_from_z2m(
+        "trv_em_1", {"local_temperature": 15.0, "occupied_heating_setpoint": 7.0}, now=9200.0
+    )
+    assert res_r1.corrective_commands == {"trv_em_1": 20.0}
+    # 2. lejárat (>120 mp az újraküldés után) -> elfogadja, nem spammel örökké
+    res_r2 = engine.update_trv_from_z2m(
+        "trv_em_1", {"local_temperature": 15.0, "occupied_heating_setpoint": 7.0}, now=9400.0
+    )
+    assert res_r2.corrective_commands == {}
+    assert res_r2.state_changed is True
+    assert engine.state.remembered_setpoints["trv_em_1"] == 7.0
+
+
 def test_frost_mode_strictly_enforces_7c_against_manual_override() -> None:
     """Fagyvédelem módban a kézzel 22 °C-ra tekert TRV-t azonnal visszatolja 7 °C-ra, és nem fűt rá."""
     engine = HeatingEngine(make_config())

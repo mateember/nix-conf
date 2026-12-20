@@ -13,6 +13,7 @@ Fő biztonsági és vezérlési szabályok:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import time
 from typing import Any
 
@@ -27,6 +28,16 @@ from .models import (
     TrvUpdateResult,
     Zone,
 )
+
+
+@dataclass(frozen=True)
+class _PendingSetpoint:
+    """Függőben lévő, általunk kiadott célhőfok-parancs állapota (visszhang- és újraküldés-kezeléshez)."""
+
+    prev_target: float | None
+    expected: float
+    expires_at: float
+    retries_left: int = 1
 
 
 class HeatingEngine:
@@ -57,10 +68,9 @@ class HeatingEngine:
         self._backup_frost_active: bool = False
 
         # Függőben lévő, általunk kiadott célhőfok-parancsok:
-        # device -> (előző_ismert_célhőfok, elvárt_új_célhőfok, lejárat)
-        # Az `előző_ismert_célhőfok` ismerete megkülönbözteti a Z2M-ből még beérkező régi visszhangot
-        # attól, ha a felhasználó ténylegesen egy új, harmadik hőfokra tekeri a fejet!
-        self._pending_setpoints: dict[str, tuple[float | None, float, float]] = {}
+        # Az `prev_target` megkülönbözteti a Z2M-ből még beérkező régi visszhangot a tényleges új
+        # felhasználói beállítástól, a `retries_left` pedig elveszett Zigbee parancsnál 1× újraküldést ad.
+        self._pending_setpoints: dict[str, _PendingSetpoint] = {}
         # Mikor küldtünk utoljára fagyvédelmi (7 °C) parancsot az adott szobának: gyors oda-vissza
         # módváltásnál a késve beérkező 7 °C-os visszhang kiszűréséhez és a visszaállítás újraküldéséhez
         self._last_frost_sent_at: dict[str, float] = {}
@@ -99,7 +109,12 @@ class HeatingEngine:
             prev_target = self.trvs[room.device].target_temp
             target = round(self.desired_target_for_room(room, new_mode), 1)
             commands[room.device] = target
-            self._pending_setpoints[room.device] = (prev_target, target, ts + self.PENDING_TTL_SECONDS)
+            self._pending_setpoints[room.device] = _PendingSetpoint(
+                prev_target=prev_target,
+                expected=target,
+                expires_at=ts + self.PENDING_TTL_SECONDS,
+                retries_left=1,
+            )
             if abs(target - frost_temp) < 0.05:
                 self._last_frost_sent_at[room.device] = ts
             # Módváltásnál a korábbi egyedi felülbírálások megszűnnek
@@ -137,7 +152,12 @@ class HeatingEngine:
                 self.trvs[device].manual_override = abs(clamped - frost_temp) >= 0.05
 
         prev_target = self.trvs[device].target_temp
-        self._pending_setpoints[device] = (prev_target, clamped, ts + self.PENDING_TTL_SECONDS)
+        self._pending_setpoints[device] = _PendingSetpoint(
+            prev_target=prev_target,
+            expected=clamped,
+            expires_at=ts + self.PENDING_TTL_SECONDS,
+            retries_left=1,
+        )
         self.trvs[device].target_temp = clamped
         return {device: clamped}
 
@@ -199,15 +219,9 @@ class HeatingEngine:
             reported_target = round(float(payload["occupied_heating_setpoint"]), 1)
             pending = self._pending_setpoints.get(device)
 
-            # Lejárt pending bejegyzés takarítása
-            if pending is not None and ts > pending[2]:
-                self._pending_setpoints.pop(device, None)
-                pending = None
-
             handled_by_pending = False
             if pending is not None:
-                prev_target, expected, _expires_at = pending
-                if abs(reported_target - expected) < 0.05:
+                if abs(reported_target - pending.expected) < 0.05:
                     # A TRV visszaigazolta az általunk kiküldött parancsot
                     self._pending_setpoints.pop(device, None)
                     trv.target_temp = reported_target
@@ -217,13 +231,33 @@ class HeatingEngine:
                         and abs(reported_target - frost_temp) >= 0.05
                     )
                     handled_by_pending = True
+                elif ts > pending.expires_at:
+                    # A 120 mp-es ablak lejárt: ha a fej még mindig a régi értéket jelenti és van még
+                    # 1 újrapróbálásunk (pl. elveszett Zigbee csomag / alvó fej miatt), egyszer újraküldjük!
+                    if (
+                        pending.retries_left > 0
+                        and pending.prev_target is not None
+                        and abs(reported_target - pending.prev_target) < 0.05
+                    ):
+                        self._pending_setpoints[device] = _PendingSetpoint(
+                            prev_target=pending.prev_target,
+                            expected=pending.expected,
+                            expires_at=ts + self.PENDING_TTL_SECONDS,
+                            retries_left=pending.retries_left - 1,
+                        )
+                        trv.target_temp = pending.expected
+                        corrective_commands[device] = pending.expected
+                        handled_by_pending = True
+                    else:
+                        # Elfogytak az újrapróbálások (vagy új érték jött) -> lezárjuk és elfogadjuk
+                        self._pending_setpoints.pop(device, None)
                 elif self.is_room_active_in_mode(room) and self._is_late_frost_echo(device, reported_target, ts):
                     # Gyors oda-vissza módváltás (Teljes ház -> Fagyvédelem -> Teljes ház) miatti késői 7 °C visszhang:
                     # NEM írjuk felül a megjegyzett célhőfokot, és újraküldjük a kívánt aktív célhőfokot!
-                    trv.target_temp = expected
-                    corrective_commands[device] = expected
+                    trv.target_temp = pending.expected
+                    corrective_commands[device] = pending.expected
                     handled_by_pending = True
-                elif prev_target is not None and abs(reported_target - prev_target) < 0.05:
+                elif pending.prev_target is not None and abs(reported_target - pending.prev_target) < 0.05:
                     # Amíg egy parancsunk függőben van (<= 120 mp), a Z2M-ből még beérkező előző
                     # `occupied_heating_setpoint` (pl. rutin hőmérséklet-riportban a régi 7 °C vagy 20 °C)
                     # elavult visszhang: NEM írjuk felül vele a megjegyzett értéket vagy a `manual_override`-ot!
@@ -239,10 +273,11 @@ class HeatingEngine:
                     if abs(reported_target - frost_temp) >= 0.05:
                         trv.target_temp = round(frost_temp, 1)
                         trv.manual_override = False
-                        self._pending_setpoints[device] = (
-                            reported_target,
-                            round(frost_temp, 1),
-                            ts + self.PENDING_TTL_SECONDS,
+                        self._pending_setpoints[device] = _PendingSetpoint(
+                            prev_target=reported_target,
+                            expected=round(frost_temp, 1),
+                            expires_at=ts + self.PENDING_TTL_SECONDS,
+                            retries_left=1,
                         )
                         self._last_frost_sent_at[device] = ts
                         corrective_commands[device] = round(frost_temp, 1)
