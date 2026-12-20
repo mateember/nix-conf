@@ -1,4 +1,38 @@
-{pkgs, ...}: let
+{
+  lib,
+  pkgs,
+  ...
+}: let
+  mosquittoLibDir = "${lib.getLib pkgs.mosquitto}/lib";
+
+  # Egyedi mosquitto.conf `per_listener_settings true` NÉLKÜL!
+  # A NixOS beépített `services.mosquitto` modulja fixen beírja a `per_listener_settings true` sort,
+  # ami Mosquitto 2.1.4 alatt megakadályozza a bridge -> listener üzenetkézbesítést.
+  mosquittoConf = pkgs.writeText "homelab-mosquitto.conf" ''
+    persistence true
+    persistence_location /var/lib/mosquitto/
+    log_dest stderr
+    log_type error
+    log_type warning
+    log_type notice
+    connection_messages true
+
+    listener 1883 127.0.0.1
+    allow_anonymous false
+    plugin ${mosquittoLibDir}/mosquitto_password_file.so
+    plugin_opt_password_file /run/mosquitto/passwd
+
+    include_dir /etc/homelab-secrets/mosquitto
+  '';
+
+  makePasswdScript = pkgs.writeShellScript "homelab-mosquitto-make-passwd" ''
+    set -euo pipefail
+    pw="$(tr -d '\r\n' < "$CREDENTIALS_DIRECTORY/mqtt-ha")"
+    rm -f /run/mosquitto/passwd
+    install -m 600 /dev/null /run/mosquitto/passwd
+    ${pkgs.mosquitto}/bin/mosquitto_passwd -b /run/mosquitto/passwd homeassistant "$pw"
+  '';
+
   homelabInitNyaraloBridge = pkgs.writeShellApplication {
     name = "homelab-init-nyaralo-bridge";
     runtimeInputs = [pkgs.coreutils];
@@ -55,8 +89,6 @@
       remote_username nyaralo_bridge
       remote_password ''${PW_BRIDGE}
       remote_clientid homelab_mosquitto_bridge
-      local_username homeassistant
-      local_password ''${PW_HA}
 
       bridge_protocol_version mqttv311
       cleansession true
@@ -93,29 +125,45 @@
   };
 in {
   # ---- Otthoni Mosquitto bróker + Tailscale Bridge a nyaralós Pi felé -------
-  services.mosquitto = {
-    enable = true;
-    persistence = true;
-    includeDirs = ["/etc/homelab-secrets/mosquitto"];
-    listeners = [
-      {
-        address = "127.0.0.1";
-        port = 1883;
-        settings.allow_anonymous = false;
-        users = {
-          homeassistant = {
-            passwordFile = "/etc/homelab-secrets/mqtt-ha";
-            acl = ["readwrite #"];
-          };
-        };
-      }
-    ];
+  users.groups.mosquitto = {};
+  users.users.mosquitto = {
+    isSystemUser = true;
+    group = "mosquitto";
+    home = "/var/lib/mosquitto";
   };
 
   systemd.services.mosquitto = {
-    after = ["tailscaled.service"];
-    wants = ["tailscaled.service"];
+    description = "Mosquitto MQTT Broker (Homelab + Nyaraló Bridge)";
+    wantedBy = ["multi-user.target"];
+    after = ["network.target" "tailscaled.service"];
+    wants = ["network.target" "tailscaled.service"];
     unitConfig.ConditionPathExists = "/etc/homelab-secrets/mqtt-ha";
+
+    serviceConfig = {
+      Type = "notify";
+      NotifyAccess = "main";
+      User = "mosquitto";
+      Group = "mosquitto";
+      StateDirectory = "mosquitto";
+      StateDirectoryMode = "0700";
+      RuntimeDirectory = "mosquitto";
+      RuntimeDirectoryMode = "0700";
+      WorkingDirectory = "/var/lib/mosquitto";
+      LoadCredential = ["mqtt-ha:/etc/homelab-secrets/mqtt-ha"];
+      ExecStartPre = makePasswdScript;
+      ExecStart = "${pkgs.mosquitto}/bin/mosquitto -c ${mosquittoConf}";
+      ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
+      Restart = "on-failure";
+      RestartSec = "5s";
+
+      NoNewPrivileges = true;
+      PrivateTmp = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      ProtectKernelTunables = true;
+      ProtectKernelModules = true;
+      ProtectControlGroups = true;
+    };
   };
 
   # ---- Tűzfal portok: Home Assistant (8123) + Apple HomeKit Bridge ----------
