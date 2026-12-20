@@ -166,9 +166,17 @@ in {
     };
   };
 
-  # ---- Tűzfal portok: Home Assistant (8123) + Apple HomeKit Bridge ----------
+  # ---- Tűzfal portok: Home Assistant (8123) + Apple HomeKit Bridge (21063-21070)
   # (UDP 5353 mDNS már nyitva van a `services.avahi.openFirewall = true` miatt)
-  networking.firewall.allowedTCPPorts = [8123 21063 21065];
+  networking.firewall = {
+    allowedTCPPorts = [8123];
+    allowedTCPPortRanges = [
+      {
+        from = 21063;
+        to = 21070;
+      }
+    ];
+  };
 
   environment.systemPackages = [
     pkgs.mosquitto

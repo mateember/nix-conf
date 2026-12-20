@@ -15,7 +15,7 @@
 ## System & Custom Units (`default.nix`)
 
 - **Boot, Power & GC**: GRUB EFI (`useOSProber = false`), `amd_pstate=active`, `powersave` CPU governor, ZRAM VM sysctls (`vm.page-cluster = 0`, `vm.swappiness = 100`), TPM2 disabled, and 14-day Nix store garbage collection (`--delete-older-than 14d`).
-- **Firewall**: Opens TCP `443`, `631`, `8123`, `21063`, `21065`, `26000`, `16000`, `10809`, `3260`, `12049`, `10445` and UDP `67`, `68`, `69`, `4011`. Restricts Glances TCP `61208` to `tailscale0`.
+- **Firewall**: Opens TCP `443`, `631`, `8123`, `21063-21070` (HomeKit Bridge), `26000`, `16000`, `10809`, `3260`, `12049`, `10445` and UDP `67`, `68`, `69`, `4011`. Restricts Glances TCP `61208` to `tailscale0`.
 - **User `mate`**: Uses `fish`, `linger = true`, and belongs to `networkmanager`, `wheel`, `docker`, and `www-data` (`gid = 33`).
 - **Systemd System Services/Timers**:
   - `glances-manual` — Runs Glances web monitor as `mate` on port `61208` (`--time 5`, reachable over Tailscale).
