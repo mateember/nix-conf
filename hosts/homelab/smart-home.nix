@@ -55,9 +55,11 @@
       remote_username nyaralo_bridge
       remote_password ''${PW_BRIDGE}
       remote_clientid homelab_mosquitto_bridge
+      local_username homeassistant
+      local_password ''${PW_HA}
 
       bridge_protocol_version mqttv311
-      cleansession false
+      cleansession true
       try_private true
       notifications false
       restart_timeout 10
