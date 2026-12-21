@@ -13,6 +13,7 @@ import paho.mqtt.client as mqtt
 from .engine import HeatingEngine
 from .models import BoilerCommand, ControllerConfig, HeatingMode
 from .state_store import StateStore
+from .system_stats import SystemStats, collect_system_stats
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ class HeatingMqttService:
         self.connected = False
         self.last_heartbeat_sent: float | None = None
         self.last_command: BoilerCommand = self.engine.evaluate_boiler()
+        self.system_stats: SystemStats = collect_system_stats()
         self._last_published_ch: bool | None = None
         self._last_published_dhw: bool | None = None
         self._last_published_flow: float | None = None
@@ -252,6 +254,10 @@ class HeatingMqttService:
                     retain=True,
                 )
 
+                # Pi rendszer-telemetria (CPU hőfok, RAM %, SD %, uptime) – csak heartbeat-kor
+                if heartbeat_due:
+                    self._publish_system_stats()
+
     def _handle_z2m_message(self, subtopic: str, payload_str: str) -> None:
         if subtopic.endswith("/availability"):
             device = subtopic[: -len("/availability")]
@@ -460,6 +466,42 @@ class HeatingMqttService:
                 "device": device_info,
             },
         )
+
+        # 5. Pi 3B+ rendszer-diagnosztika (HA Discovery)
+        pi_sensors = [
+            ("pi_cpu_temp", "Pi CPU hőmérséklet", "°C", "temperature", "mdi:thermometer"),
+            ("pi_ram_percent", "Pi RAM használat", "%", None, "mdi:memory"),
+            ("pi_disk_percent", "Pi SD használat", "%", None, "mdi:micro-sd"),
+            ("pi_uptime", "Pi üzemidő", "h", "duration", "mdi:clock-outline"),
+        ]
+        for key, label, unit, dev_cls, icon in pi_sensors:
+            cfg_payload: dict[str, Any] = {
+                "name": label,
+                "unique_id": f"nyaralo_{key}",
+                "object_id": f"nyaralo_{key}",
+                "state_topic": f"{ht}/system/{key}",
+                "unit_of_measurement": unit,
+                "icon": icon,
+                "entity_category": "diagnostic",
+                "availability": avail,
+                "device": device_info,
+            }
+            if dev_cls:
+                cfg_payload["device_class"] = dev_cls
+            self._pub_disc(f"{dp}/sensor/nyaralo_heating/{key}/config", cfg_payload)
+
+    def _publish_system_stats(self) -> None:
+        stats = collect_system_stats()
+        self.system_stats = stats
+        ht = self.config.mqtt.heating_topic_prefix
+        if stats.cpu_temp_c is not None:
+            self.client.publish(f"{ht}/system/pi_cpu_temp", f"{stats.cpu_temp_c:.1f}", qos=1, retain=True)
+        if stats.ram_used_percent is not None:
+            self.client.publish(f"{ht}/system/pi_ram_percent", f"{stats.ram_used_percent:.1f}", qos=1, retain=True)
+        if stats.disk_used_percent is not None:
+            self.client.publish(f"{ht}/system/pi_disk_percent", f"{stats.disk_used_percent:.1f}", qos=1, retain=True)
+        if stats.uptime_hours is not None:
+            self.client.publish(f"{ht}/system/pi_uptime", f"{stats.uptime_hours:.1f}", qos=1, retain=True)
 
     def _pub_disc(self, topic: str, payload: dict[str, Any]) -> None:
         self.client.publish(topic, json.dumps(payload, ensure_ascii=False), qos=1, retain=True)

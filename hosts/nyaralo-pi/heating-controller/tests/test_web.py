@@ -14,6 +14,7 @@ from app.models import (
     RoomConfig,
     Zone,
 )
+from app.system_stats import SystemStats
 from app.web import create_web_app
 
 
@@ -22,6 +23,7 @@ class FakeFacade:
         self.engine = engine
         self.connected = True
         self.last_command = engine.evaluate_boiler(now=0.0)
+        self.system_stats = SystemStats(cpu_temp_c=45.2, ram_used_percent=38.0, disk_used_percent=22.5, uptime_hours=12.4)
 
     def apply_mode(self, mode: HeatingMode) -> None:
         self.engine.set_mode(mode, now=10.0)

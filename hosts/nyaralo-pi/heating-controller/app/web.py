@@ -9,12 +9,14 @@ from aiohttp import web
 
 from .engine import HeatingEngine
 from .models import BoilerCommand, HeatingMode, Zone
+from .system_stats import SystemStats
 
 
 class ControllerFacade(Protocol):
     engine: HeatingEngine
     connected: bool
     last_command: BoilerCommand
+    system_stats: SystemStats
 
     def apply_mode(self, mode: HeatingMode) -> None: ...
     def apply_room_target(self, device: str, target_temp: float) -> None: ...
@@ -35,6 +37,7 @@ def render_dashboard_html(facade: ControllerFacade) -> str:
     engine = facade.engine
     cmd = facade.last_command
     b = engine.boiler
+    s = facade.system_stats
     current_mode = engine.state.mode
 
     mode_buttons = []
@@ -178,6 +181,13 @@ def render_dashboard_html(facade: ControllerFacade) -> str:
 
   {render_zone(Zone.GROUND, 'Földszint')}
   {render_zone(Zone.UPSTAIRS, 'Emelet')}
+
+  <footer class="card muted" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between">
+    <span>Pi CPU: <strong>{_fmt_temp(s.cpu_temp_c)}</strong></span>
+    <span>RAM: <strong>{f'{s.ram_used_percent:.1f}%' if s.ram_used_percent is not None else '–'}</strong></span>
+    <span>SD: <strong>{f'{s.disk_used_percent:.1f}%' if s.disk_used_percent is not None else '–'}</strong></span>
+    <span>Üzemidő: <strong>{f'{s.uptime_hours:.1f} óra' if s.uptime_hours is not None else '–'}</strong></span>
+  </footer>
 </body>
 </html>
 """

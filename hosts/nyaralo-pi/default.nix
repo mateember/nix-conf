@@ -91,6 +91,7 @@ in {
   imports = [
     ./heating.nix
     ./services.nix
+    ./alerts.nix
   ];
 
   # ---- Nix & SD-kártya kímélés (Pi 3B+ 1 GB RAM) ----------------------------
@@ -130,6 +131,8 @@ in {
       generic-extlinux-compatible.enable = true;
     };
     consoleLogLevel = 3;
+    # Pi 3B+ Broadcom hardveres watchdog modul (kernel-lefagyásnál 14 mp után automatikus reset)
+    kernelModules = ["bcm2835_wdt"];
     # Pi 3B+ BCM43455 + Linux 6.18 / iwd fix:
     # - 0x0002000 (BRCMF_FEAT_FWSUP): hibás firmware 4-way handshake offload tiltása
     # - 0x0080000 (BRCMF_FEAT_SAE): hibás firmware WPA3-SAE offload tiltása
@@ -147,6 +150,12 @@ in {
       "brcmfmac"
       "brcmutil"
     ];
+  };
+
+  # Pi 3B+ hardveres watchdog (a BCM2835 chip max 15 mp-es időzítőt támogat!)
+  systemd.settings.Manager = {
+    RuntimeWatchdogSec = "14s";
+    RebootWatchdogSec = "2min";
   };
 
   hardware.enableRedistributableFirmware = true;
@@ -200,6 +209,9 @@ in {
     tailscale = {
       enable = true;
       openFirewall = true;
+      # Tailscale Subnet Router előkészítés (IP forwarding + rpfilter) – a nyaralóban
+      # `sudo tailscale set --advertise-routes=192.168.X.0/24` paranccsal aktiválható
+      useRoutingFeatures = "server";
     };
   };
 
