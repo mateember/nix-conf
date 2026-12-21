@@ -230,6 +230,8 @@ in {
       wifi.backend = "wpa_supplicant";
       plugins = [pkgs.networkmanager-strongswan];
       dns = "systemd-resolved";
+      # Default Ethernet profiles to Magic Packet Wake-on-LAN (0x40 = 64).
+      connectionConfig."ethernet.wake-on-lan" = 64;
     };
 
     nftables.enable = true;
@@ -254,8 +256,21 @@ in {
     };
   };
 
-  # ---- Systemd Boot Optimization --------------------------------------------
+  # ---- Systemd Boot Optimization & NIC Link Policy --------------------------
   systemd = {
+    # Enable Magic Packet Wake-on-LAN on the onboard Realtek RTL8125 NIC (`enp7s0`).
+    # Match by PermanentMACAddress (NixOS's `networking.interfaces.enp7s0.wakeOnLan`
+    # emits `OriginalName=enp7s0`, which fails to match the kernel's initial `eth0`
+    # name before renaming) and keep `99-default.link` naming/MAC policies intact.
+    network.links."40-enp7s0" = {
+      matchConfig.PermanentMACAddress = "d8:5e:d3:78:cd:f1";
+      linkConfig = {
+        NamePolicy = "keep kernel database onboard slot path";
+        AlternativeNamesPolicy = "database onboard slot path mac";
+        MACAddressPolicy = "persistent";
+        WakeOnLan = "magic";
+      };
+    };
     # Replace upstream units whose After=/Before= cannot be cleared via drop-in overrides.
     suppressedSystemUnits = [
       "systemd-user-sessions.service"

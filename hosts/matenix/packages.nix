@@ -180,6 +180,7 @@
     libva-utils
 
     # --- Networking, Security & Polkit ---
+    ethtool
     socat
     netcat-openbsd
     dig
