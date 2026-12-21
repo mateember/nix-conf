@@ -205,6 +205,20 @@ in {
       unitConfig.ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
       serviceConfig.ExecStart = ["" "${config.services.hypridle.package}/bin/hypridle -c ${hypridleDesktopConf}"];
     };
+
+    # Forward Bluetooth AVRCP media controls (AirPods stem double/triple-press track skipping) to MPRIS.
+    mpris-proxy = {
+      description = "Bluetooth mpris proxy";
+      wantedBy = ["graphical-session.target"];
+      wants = ["dbus.socket"];
+      after = ["dbus.socket" "dbus.service"];
+      serviceConfig = {
+        Type = "simple";
+        ExecStart = "${config.hardware.bluetooth.package}/bin/mpris-proxy";
+        Restart = "on-failure";
+        RestartSec = 5;
+      };
+    };
   };
 
   # XDG autostart: UWSM runs XDG autostart entries in Hyprland. Hide the ones the shell replaces

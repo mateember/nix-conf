@@ -176,6 +176,27 @@
         "type": "github"
       }
     },
+    "pods": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs-unstable"
+        ],
+        "rust-overlay": "rust-overlay"
+      },
+      "locked": {
+        "lastModified": 1797693188,
+        "narHash": "sha256-HjE5xph8Vb+PnKeDx8xQqAz03qgkP2goAiUmJSTUk9k=",
+        "owner": "superultrainc",
+        "repo": "pods",
+        "rev": "71396655d4525bfd4d5be42fb8a1a62a7613623a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "superultrainc",
+        "repo": "pods",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "helium": "helium",
@@ -183,8 +204,30 @@
         "nix-cachyos-kernel": "nix-cachyos-kernel",
         "nixpkgs": "nixpkgs",
         "nixpkgs-unstable": "nixpkgs-unstable",
+        "pods": "pods",
         "t3code": "t3code",
         "vscode-server": "vscode-server"
+      }
+    },
+    "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "pods",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796256626,
+        "narHash": "sha256-/L4uvDrichl8boKZs0QaqdlSAeOezITK6Mhj8bAicAE=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "65e6dc6424233dc80372f78d01e284978058c139",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
       }
     },
     "t3code": {

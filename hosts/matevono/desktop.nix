@@ -6,6 +6,7 @@
 # this module provides the session, PAM/portal/hardware bits and every runtime dependency.
 # Developed in ~/hypr-cosmic-shell (flake.nix lists the same packages for testing there).
 {
+  config,
   lib,
   pkgs,
   ...
@@ -192,6 +193,20 @@ in {
     hypridle = {
       path = ["/etc/profiles/per-user/mate" "/run/current-system/sw"];
       unitConfig.ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
+    };
+
+    # Forward Bluetooth AVRCP media controls (AirPods stem double/triple-press track skipping) to MPRIS.
+    mpris-proxy = {
+      description = "Bluetooth mpris proxy";
+      wantedBy = ["graphical-session.target"];
+      wants = ["dbus.socket"];
+      after = ["dbus.socket" "dbus.service"];
+      serviceConfig = {
+        Type = "simple";
+        ExecStart = "${config.hardware.bluetooth.package}/bin/mpris-proxy";
+        Restart = "on-failure";
+        RestartSec = 5;
+      };
     };
   };
 

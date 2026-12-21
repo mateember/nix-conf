@@ -4,6 +4,7 @@
   pkgs,
   t3code,
   helium,
+  pods,
   ...
 }: let
   # Wrap pre-built quickshell with qtmultimedia (native video/APNG wallpapers)
@@ -21,6 +22,8 @@
     '';
   };
 in {
+  imports = [pods.homeManagerModules.default];
+
   home = {
     username = "mate";
     homeDirectory = "/home/mate";
@@ -131,6 +134,7 @@ in {
 
   services.kdeconnect.enable = true;
   services.blueman-applet.enable = false;
+  services.pods.enable = true;
 
   # ---- Bing Daily Wallpaper Service & Timer ---------------------------------
   systemd.user = {

@@ -23,6 +23,10 @@
       url = "github:xddxdd/nix-cachyos-kernel";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
+    pods = {
+      url = "github:superultrainc/pods";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
   };
 
   outputs = {
@@ -33,6 +37,7 @@
     t3code,
     helium,
     nix-cachyos-kernel,
+    pods,
     ...
   }: let
     system = "x86_64-linux";
@@ -56,7 +61,7 @@
               backupFileExtension = "nixbk";
               users.mate = import ./hosts/matevono/home.nix;
               extraSpecialArgs = {
-                inherit t3code helium;
+                inherit t3code helium pods;
               };
             };
           }
@@ -79,7 +84,7 @@
               backupFileExtension = "nixbk";
               users.mate = import ./hosts/matenix/home.nix;
               extraSpecialArgs = {
-                inherit t3code helium;
+                inherit t3code helium pods;
               };
             };
           }

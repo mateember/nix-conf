@@ -38,6 +38,7 @@ Defined in `flake.nix` for `x86_64-linux`:
 | `t3code` | `rodeyseijkens/t3code-nix` | T3 Code nightly package for desktop hosts |
 | `helium` | `amaanq/helium-flake` | Helium browser (`helium-widevine`) user package for desktop hosts |
 | `nix-cachyos-kernel` | `xddxdd/nix-cachyos-kernel` | Prebuilt CachyOS-signed EAC kernel & `epic-eac` module for `matevono` and `matenix` |
+| `pods` | `superultrainc/pods` | Superwhisper Pods (`pods`/`pods-ctl` + `podsd.service`) AirPods integration for `matevono` and `matenix` |
 
 ### `nixosConfigurations`
 
