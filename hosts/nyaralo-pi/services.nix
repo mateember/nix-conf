@@ -1,4 +1,4 @@
-{...}: {
+{pkgs, ...}: {
   # ---- 1. Helyi Mosquitto MQTT bróker (LAN + Tailscale) ---------------------
   services.mosquitto = {
     enable = true;
@@ -176,4 +176,25 @@
   };
 
   systemd.services.nyaralo-heating.unitConfig.ConditionPathExists = "/etc/nyaralo-secrets/heating-controller.env";
+
+  # ---- 4. Helyi mDNS TCP proxy az ESP32 Web UI-hoz (tailscale serve :8443 -> 127.0.0.1:8088)
+  # A `tailscaled` (Go DNS) nem oldja fel az mDNS `.local` neveket, a `socat` (glibc nss-mdns4) viszont
+  # minden új kapcsolatnál élőben feloldja a `nyaralo-boiler.local` címet, így DHCP IP-váltáskor is működik.
+  systemd.services.nyaralo-boiler-proxy = {
+    description = "Local mDNS TCP proxy to ESP32 boiler web UI (nyaralo-boiler.local:80)";
+    wantedBy = ["multi-user.target"];
+    after = ["network-online.target" "avahi-daemon.service"];
+    wants = ["network-online.target" "avahi-daemon.service"];
+    serviceConfig = {
+      ExecStart = "${pkgs.socat}/bin/socat TCP4-LISTEN:8088,bind=127.0.0.1,reuseaddr,fork TCP4:nyaralo-boiler.local:80";
+      DynamicUser = true;
+      Restart = "always";
+      RestartSec = "5s";
+
+      NoNewPrivileges = true;
+      PrivateTmp = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+    };
+  };
 }
