@@ -4,6 +4,7 @@
     import asyncio
     import socket
     from aiohttp import ClientSession, ClientTimeout, TCPConnector, web
+    from aiohttp.resolver import ThreadedResolver
 
     UPSTREAM_HOST = "nyaralo-boiler.local"
     UPSTREAM_BASE = f"http://{UPSTREAM_HOST}:80"
@@ -48,7 +49,12 @@
             )
 
     async def on_startup(app: web.Application) -> None:
-        connector = TCPConnector(family=socket.AF_INET, ttl_dns_cache=30, limit=16)
+        connector = TCPConnector(
+            family=socket.AF_INET,
+            resolver=ThreadedResolver(),
+            ttl_dns_cache=30,
+            limit=16,
+        )
         timeout = ClientTimeout(total=None, connect=10, sock_connect=10)
         app["client"] = ClientSession(
             connector=connector,
