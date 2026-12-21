@@ -1,4 +1,75 @@
-{pkgs, ...}: {
+{pkgs, ...}: let
+  boilerProxyPython = pkgs.python3.withPackages (ps: [ps.aiohttp]);
+  boilerProxyScript = pkgs.writeText "nyaralo-boiler-proxy.py" ''
+    import asyncio
+    import socket
+    from aiohttp import ClientSession, ClientTimeout, TCPConnector, web
+
+    UPSTREAM_HOST = "nyaralo-boiler.local"
+    UPSTREAM_BASE = f"http://{UPSTREAM_HOST}:80"
+    ALLOW_REQ_HEADERS = ("authorization", "accept", "accept-encoding", "content-type", "last-event-id")
+    SKIP_RESP_HEADERS = {"transfer-encoding", "connection", "keep-alive", "content-length"}
+
+    async def handle(request: web.Request) -> web.StreamResponse:
+        session: ClientSession = request.app["client"]
+        target_url = f"{UPSTREAM_BASE}{request.rel_url}"
+        fwd_headers = {"Host": UPSTREAM_HOST}
+        for name in ALLOW_REQ_HEADERS:
+            val = request.headers.get(name)
+            if val is not None:
+                fwd_headers[name.title()] = val
+
+        body = await request.read() if request.can_read_body else None
+
+        try:
+            async with session.request(
+                request.method,
+                target_url,
+                headers=fwd_headers,
+                data=body,
+                allow_redirects=False,
+            ) as upstream:
+                resp = web.StreamResponse(status=upstream.status, reason=upstream.reason)
+                for k, v in upstream.headers.items():
+                    if k.lower() not in SKIP_RESP_HEADERS:
+                        resp.headers.add(k, v)
+                await resp.prepare(request)
+                async for chunk in upstream.content.iter_any():
+                    if chunk:
+                        await resp.write(chunk)
+                await resp.write_eof()
+                return resp
+        except (asyncio.CancelledError, ConnectionResetError):
+            raise
+        except Exception as exc:
+            return web.Response(
+                status=502,
+                text=f"Az ESP32 kazánvezérlő ({UPSTREAM_HOST}) jelenleg nem elérhető: {exc}\n",
+            )
+
+    async def on_startup(app: web.Application) -> None:
+        connector = TCPConnector(family=socket.AF_INET, ttl_dns_cache=30, limit=16)
+        timeout = ClientTimeout(total=None, connect=10, sock_connect=10)
+        app["client"] = ClientSession(
+            connector=connector,
+            timeout=timeout,
+            auto_decompress=False,
+        )
+
+    async def on_cleanup(app: web.Application) -> None:
+        await app["client"].close()
+
+    def main() -> None:
+        app = web.Application()
+        app.on_startup.append(on_startup)
+        app.on_cleanup.append(on_cleanup)
+        app.router.add_route("*", "/{tail:.*}", handle)
+        web.run_app(app, host="127.0.0.1", port=8088, access_log=None)
+
+    if __name__ == "__main__":
+        main()
+  '';
+in {
   # ---- 1. Helyi Mosquitto MQTT bróker (LAN + Tailscale) ---------------------
   services.mosquitto = {
     enable = true;
@@ -177,16 +248,16 @@
 
   systemd.services.nyaralo-heating.unitConfig.ConditionPathExists = "/etc/nyaralo-secrets/heating-controller.env";
 
-  # ---- 4. Helyi mDNS TCP proxy az ESP32 Web UI-hoz (tailscale serve :8443 -> 127.0.0.1:8088)
-  # A `tailscaled` (Go DNS) nem oldja fel az mDNS `.local` neveket, a `socat` (glibc nss-mdns4) viszont
-  # minden új kapcsolatnál élőben feloldja a `nyaralo-boiler.local` címet, így DHCP IP-váltáskor is működik.
+  # ---- 4. Helyi mDNS HTTP/SSE proxy az ESP32 Web UI-hoz (tailscale serve :8443 -> 127.0.0.1:8088)
+  # Feloldja a `nyaralo-boiler.local` mDNS címet (glibc nss-mdns4), ÉS levágja a nagy Tailscale-*/Cookie
+  # fejléceket, hogy az ESP32 beépített webszervere ne adjon "Header fields are too long" hibát.
   systemd.services.nyaralo-boiler-proxy = {
-    description = "Local mDNS TCP proxy to ESP32 boiler web UI (nyaralo-boiler.local:80)";
+    description = "Local mDNS HTTP/SSE header-filtering proxy to ESP32 boiler web UI";
     wantedBy = ["multi-user.target"];
     after = ["network-online.target" "avahi-daemon.service"];
     wants = ["network-online.target" "avahi-daemon.service"];
     serviceConfig = {
-      ExecStart = "${pkgs.socat}/bin/socat TCP4-LISTEN:8088,bind=127.0.0.1,reuseaddr,fork TCP4:nyaralo-boiler.local:80";
+      ExecStart = "${boilerProxyPython}/bin/python ${boilerProxyScript}";
       DynamicUser = true;
       Restart = "always";
       RestartSec = "5s";
