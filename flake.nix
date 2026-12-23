@@ -27,6 +27,10 @@
       url = "github:superultrainc/pods";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
+    ardia = {
+      url = "github:ardia-browser/ardia";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
   };
 
   outputs = {
@@ -38,6 +42,7 @@
     helium,
     nix-cachyos-kernel,
     pods,
+    ardia,
     ...
   }: let
     system = "x86_64-linux";
@@ -61,7 +66,7 @@
               backupFileExtension = "nixbk";
               users.mate = import ./hosts/matevono/home.nix;
               extraSpecialArgs = {
-                inherit t3code helium pods;
+                inherit t3code helium pods ardia;
               };
             };
           }
@@ -84,7 +89,7 @@
               backupFileExtension = "nixbk";
               users.mate = import ./hosts/matenix/home.nix;
               extraSpecialArgs = {
-                inherit t3code helium pods;
+                inherit t3code helium pods ardia;
               };
             };
           }

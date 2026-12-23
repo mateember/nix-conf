@@ -5,6 +5,7 @@
   t3code,
   helium,
   pods,
+  ardia,
   ...
 }: let
   # Wrap pre-built quickshell with qtmultimedia (native video/APNG wallpapers)
@@ -103,6 +104,7 @@ in {
 
     # --- Web Browsers ---
     helium.packages.x86_64-linux.helium-widevine
+    ardia.packages.x86_64-linux.ardia
 
     # --- Media, Graphics & Streaming ---
     celluloid
