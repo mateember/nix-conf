@@ -17,7 +17,8 @@ This repository contains the NixOS flake configuration for `matevono` (laptop), 
 │   └── nyaralo-pi.md          # Vacation home Pi 3B+ host (hosts/nyaralo-pi/)
 ├── modules/
 │   ├── common.nix             # Shared system settings, nix-ld, Tailscale, CLI tools
-│   └── eac.nix                # Shared Easy Anti-Cheat (Linux v2) specialisation
+│   ├── eac.nix                # Shared Easy Anti-Cheat (Linux v2) specialisation
+│   └── xpad-gip-wake.c        # Userspace Xbox GIP wake daemon for in-tree xpad under EAC
 └── hosts/
     ├── matevono/              # Laptop configuration + Home Manager
     ├── matenix/               # Desktop PC configuration + Home Manager

@@ -472,6 +472,23 @@
       exit 1
     '';
   };
+
+  xpad-gip-wake = pkgs.stdenv.mkDerivation {
+    pname = "xpad-gip-wake";
+    version = "0.1.0";
+    dontUnpack = true;
+    buildPhase = ''
+      runHook preBuild
+      "$CC" -O2 -Wall -Wextra -Werror -std=c11 ${./xpad-gip-wake.c} -o xpad-gip-wake
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 xpad-gip-wake "$out/bin/xpad-gip-wake"
+      runHook postInstall
+    '';
+    meta.mainProgram = "xpad-gip-wake";
+  };
 in {
   options.cachyosEac = {
     defaultEntry = lib.mkOption {
@@ -488,6 +505,11 @@ in {
       type = lib.types.str;
       default = "Limine";
       description = "Title of the systemd-boot entry that chainloads Limine.";
+    };
+    xpadGipWake.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Run xpad-gip-wake in the EAC specialisation to auto-rebind xpad when an already-plugged Xbox One/Series controller wakes up.";
     };
   };
 
@@ -539,6 +561,32 @@ in {
       # unrelated module blacklists (like `ip_tables` and `usblp`) and avoids failed `hid_xpadneo` loads.
       hardware.xone.enable = lib.mkForce false;
       hardware.xpadneo.enable = lib.mkForce false;
+
+      # In-tree `xpad` ignores `GIP_CMD_ANNOUNCE` when an already-plugged Xbox One/Series
+      # controller is powered on later. Load signed in-tree `usbmon` and run `xpad-gip-wake`
+      # to detect `GIP_CMD_ANNOUNCE` on demand and rebind `xpad` automatically.
+      boot.kernelModules = lib.mkIf cfg.xpadGipWake.enable ["usbmon"];
+      systemd.services.xpad-gip-wake = lib.mkIf cfg.xpadGipWake.enable {
+        description = "Auto-rebind in-tree xpad when a plugged-in Xbox GIP controller wakes up";
+        wantedBy = ["multi-user.target"];
+        after = ["systemd-modules-load.service"];
+        serviceConfig = {
+          ExecStart = lib.getExe xpad-gip-wake;
+          Restart = "on-failure";
+          RestartSec = 2;
+          ProtectHome = true;
+          ProtectSystem = "strict";
+          PrivateTmp = true;
+          PrivateNetwork = true;
+          NoNewPrivileges = true;
+          MemoryDenyWriteExecute = true;
+          RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          LockPersonality = true;
+          CapabilityBoundingSet = ["CAP_DAC_OVERRIDE"];
+        };
+      };
 
       boot.kernelPackages = lib.mkForce eacKernelPackages;
       boot.kernelPatches = lib.mkForce [];
