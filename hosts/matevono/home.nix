@@ -107,7 +107,7 @@ in {
 
     # --- Web Browsers ---
     helium.packages.x86_64-linux.helium-widevine
-    # ardia.packages.x86_64-linux.ardia
+    ardia.packages.x86_64-linux.ardia
     # google-chrome
 
     # --- Media, Graphics & Streaming ---
