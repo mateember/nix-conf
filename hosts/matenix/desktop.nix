@@ -207,14 +207,10 @@ in {
     };
 
     # Forward Bluetooth AVRCP media controls (AirPods stem double/triple-press track skipping) to MPRIS.
+    # Applied as a drop-in on top of BlueZ's upstream mpris-proxy.service unit (which sets ExecStart).
     mpris-proxy = {
-      description = "Bluetooth mpris proxy";
       wantedBy = ["graphical-session.target"];
-      wants = ["dbus.socket"];
-      after = ["dbus.socket" "dbus.service"];
       serviceConfig = {
-        Type = "simple";
-        ExecStart = "${config.hardware.bluetooth.package}/bin/mpris-proxy";
         Restart = "on-failure";
         RestartSec = 5;
       };
